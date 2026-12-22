@@ -1,75 +1,35 @@
-﻿export default function PrivacyPolicy() {
+﻿import { Link } from "wouter";
+import { ArrowLeft } from "lucide-react";
+
+const SECTIONS: [string, React.ReactNode][] = [
+  ["Your data stays on your device", "Money Manager is offline-first. Your accounts, transactions, budgets, bills, savings goals, friends and split expenses are stored only in your browser's (or the app's) local storage. We don't run servers that receive your financial data."],
+  ["No accounts, no tracking", "You don't sign up, and the app doesn't use advertising trackers or analytics that collect your financial information."],
+  ["Friends and split expenses", "Names and optional contact details you enter for friends are saved locally and used only to label shared expenses. Nothing is sent to them."],
+  ["Backups and exports", "When you download a backup, CSV or PDF report, the file is created on your device. Where you keep or share it is up to you — treat it like any other financial document."],
+  ["Deleting your data", "Erase a profile's data from Settings → Backup & export, delete a profile, or clear the app's storage in your browser or phone settings. Deleted data can't be recovered unless you kept a backup."],
+  ["Changes", "If this policy changes, the updated version will be published on this page with a new date."],
+];
+
+export default function PrivacyPolicy() {
   return (
-    <div
-      className="min-h-screen py-10 px-5 md:px-20 lg:px-40"
-      style={{ background: "var(--body-bg)", color: "var(--c-text)" }}
-    >
-      <div className="max-w-4xl mx-auto space-y-6">
-        <h1 className="text-4xl font-bold mb-8">Privacy Policy</h1>
-        
-        <p className="text-sm" style={{ color: "var(--c-muted)" }}>
-          Last updated: May 2026
-        </p>
-
-        <section className="space-y-3">
-          <h2 className="text-2xl font-semibold mt-6">1. Introduction</h2>
-          <p>
-            Welcome to <strong>Money Manager</strong>. This Privacy Policy explains how we collect, use, disclose, and safeguard your information when you use our mobile application and our website hosted at <a href="https://moneymanager.aflah.xyz" className="text-blue-500 hover:underline">moneymanager.aflah.xyz</a>.
-          </p>
-        </section>
-
-        <section className="space-y-3">
-          <h2 className="text-2xl font-semibold mt-6">2. Information We Collect</h2>
-          <p>
-            Money Manager is designed with privacy in mind. Most of your financial data, including transactions and budgets, is processed and stored locally on your device unless you actively participate in online syncing features (like Shared Groups).
-          </p>
-          <ul className="list-disc pl-5 space-y-2">
-            <li><strong>Local Data:</strong> Your budgets, bills, and local transactions remain on your device.</li>
-            <li><strong>Account Data:</strong> If you use cloud features, we collect your basic profile information (Name, Email).</li>
-            <li><strong>Usage Data:</strong> We may collect anonymous crash reports and analytics to improve the app.</li>
-          </ul>
-        </section>
-
-        <section className="space-y-3">
-          <h2 className="text-2xl font-semibold mt-6">3. How We Use Your Information</h2>
-          <p>
-            We use the information we collect to:
-          </p>
-          <ul className="list-disc pl-5 space-y-2">
-            <li>Provide, operate, and maintain our application.</li>
-            <li>Synchronize your shared group expenses.</li>
-            <li>Improve, personalize, and expand our services.</li>
-            <li>Send you technical notices, updates, and support messages.</li>
-          </ul>
-        </section>
-
-        <section className="space-y-3">
-          <h2 className="text-2xl font-semibold mt-6">4. Data Safety & Security</h2>
-          <p>
-            We use administrative, technical, and physical security measures to help protect your personal information. However, please be aware that no security measures are perfect or impenetrable, and no method of data transmission can be guaranteed against any interception or other type of misuse.
-          </p>
-        </section>
-
-        <section className="space-y-3">
-          <h2 className="text-2xl font-semibold mt-6">5. Contact Us</h2>
-          <p>
-            If you have questions or comments about this Privacy Policy, please contact us at:
-          </p>
-          <p>
-            <strong>Developer</strong><br />
-            Email: <a href="mailto:support@aflah.xyz" className="text-blue-500 hover:underline">support@aflah.xyz</a><br />
-            Website: <a href="https://aflah.xyz" className="text-blue-500 hover:underline">aflah.xyz</a>
-          </p>
-        </section>
-
-        <div className="pt-10 pb-5">
-          <button 
-            onClick={() => window.history.back()}
-            className="px-4 py-2 rounded-xl text-sm font-semibold transition-all"
-            style={{ background: "var(--c-surface)", border: "1px solid var(--c-border)" }}
-          >
-            ← Back to App
-          </button>
+    <div className="min-h-[100dvh] overflow-y-auto" style={{ background: "var(--body-bg)" }}>
+      <div className="max-w-2xl mx-auto px-5 py-10 text-[var(--c-text)]">
+        <Link href="/settings" className="inline-flex items-center gap-1 text-sm text-[var(--c-muted)] hover:text-[var(--c-text)] mb-6"><ArrowLeft className="h-4 w-4" /> Back to app</Link>
+        <h1 className="text-3xl font-bold tracking-tight">Privacy policy</h1>
+        <p className="text-sm text-[var(--c-muted)] mt-1 mb-8">Last updated: December 2026</p>
+        <div className="space-y-7">
+          {SECTIONS.map(([h, p]) => (
+            <section key={h}>
+              <h2 className="text-lg font-semibold mb-1.5">{h}</h2>
+              <p className="text-[15px] leading-relaxed text-[var(--c-muted)]">{p}</p>
+            </section>
+          ))}
+          <section>
+            <h2 className="text-lg font-semibold mb-1.5">Contact</h2>
+            <p className="text-[15px] leading-relaxed text-[var(--c-muted)]">
+              Questions? Reach the developer at <a href="https://aflah.xyz" className="text-[var(--c-accent)] hover:underline">aflah.xyz</a>.
+            </p>
+          </section>
         </div>
       </div>
     </div>
