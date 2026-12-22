@@ -1,208 +1,94 @@
-import { QueryClientProvider } from "@tanstack/react-query";
-import {
-  Switch,
-  Route,
-  Router as WouterRouter,
-  Redirect,
-  useLocation,
-} from "wouter";
+import { Switch, Route, Router as WouterRouter, Redirect, useLocation } from "wouter";
 import { Toaster } from "sonner";
-import React, { useState, useEffect, Suspense, lazy } from "react";
-import { queryClient } from "@/lib/queryClient";
-import { getCurrentUser, setCurrentUser } from "@/lib/api";
-import { initTheme } from "@/lib/theme";
+import { useState, useEffect, Suspense, lazy } from "react";
+import { Loader2 } from "lucide-react";
+import { initTheme, getStoredTheme, resolveTheme } from "@/lib/theme";
 import Layout from "@/components/Layout";
 import { Seo } from "@/components/Seo";
 import { SplashScreen } from "@/components/SplashScreen";
 import { PrivacyProvider } from "@/lib/PrivacyContext";
-import { Loader2 } from "lucide-react";
-import { App as CapacitorApp } from '@capacitor/app';
-import { Browser } from '@capacitor/browser';
-import { seedDemoData } from "@/lib/local-db";
-
-// Seed demo data on first launch
-seedDemoData();
+import { TransactionFormHost } from "@/components/TransactionForm";
+import { ConfirmHost } from "@/components/ui";
 
 const Dashboard = lazy(() => import("@/pages/Dashboard"));
 const Transactions = lazy(() => import("@/pages/Transactions"));
+const Accounts = lazy(() => import("@/pages/Accounts"));
 const Budgets = lazy(() => import("@/pages/Budgets"));
 const Bills = lazy(() => import("@/pages/Bills"));
+const Goals = lazy(() => import("@/pages/Goals"));
+const Split = lazy(() => import("@/pages/Split"));
+const Reports = lazy(() => import("@/pages/Reports"));
 const Notifications = lazy(() => import("@/pages/Notifications"));
 const Settings = lazy(() => import("@/pages/Settings"));
 const PrivacyPolicy = lazy(() => import("@/pages/PrivacyPolicy"));
-const Accounts = lazy(() => import("@/pages/Accounts"));
-const PiggyBank = lazy(() => import("@/pages/PiggyBank"));
+
+const SEO: Record<string, { title: string; description: string }> = {
+  "/": { title: "Money Manager | Personal Finance Tracker", description: "Track spending, budgets, bills, savings goals and shared expenses in one fast, private, offline-first app." },
+  "/transactions": { title: "Transactions | Money Manager", description: "Search, filter and manage your income, expenses and transfers." },
+  "/accounts": { title: "Accounts | Money Manager", description: "Bank accounts, cash, wallets and credit cards with live balances." },
+  "/budgets": { title: "Budgets | Money Manager", description: "Monthly spending limits by category." },
+  "/bills": { title: "Bills | Money Manager", description: "Recurring bills, reminders and payment history." },
+  "/goals": { title: "Savings goals | Money Manager", description: "Save toward goals and track your progress." },
+  "/split": { title: "Split expenses | Money Manager", description: "Split bills with friends and groups and settle up." },
+  "/reports": { title: "Reports | Money Manager", description: "Cash flow and spending trends." },
+  "/notifications": { title: "Notifications | Money Manager", description: "Bill reminders and budget alerts." },
+  "/settings": { title: "Settings | Money Manager", description: "Profiles, currency, theme, categories and backups." },
+  "/privacy": { title: "Privacy Policy | Money Manager", description: "How Money Manager handles your data: it stays on your device." },
+};
 
 function RouteSeo() {
   const [location] = useLocation();
+  const base = "/" + (location.split("/")[1] ?? "");
+  const meta = SEO[base];
+  if (!meta) return null;
+  return <Seo title={meta.title} description={meta.description} path={base} noIndex={base !== "/" && base !== "/privacy"} />;
+}
 
-  if (location === "/") {
+const Spinner = () => (
+  <div className="flex h-full w-full items-center justify-center py-24">
+    <Loader2 className="w-7 h-7 animate-spin text-[var(--c-accent)]" />
+  </div>
+);
+
+function AppRouter() {
+  const [showSplash, setShowSplash] = useState(() => !sessionStorage.getItem("mm_splash_shown"));
+  if (showSplash) {
     return (
-      <Seo
-        title="Money Manager | Personal Finance Tracker"
-        description="Track transactions, budgets, bills, investments, and shared expenses in one fast, private personal finance app."
-        path="/"
-        keywords="personal finance app, budget tracker, expense tracker, bill reminder, investment tracker, shared expenses, Money Manager"
-        structuredData={{
-          "@context": "https://schema.org",
-          "@type": "WebSite",
-          name: "Money Manager",
-          url: "https://moneymanager.aflah.xyz/",
-          description:
-            "Track transactions, budgets, bills, investments, and shared expenses in one private finance app.",
-          creator: {
-            "@type": "Organization",
-            name: "mohd-aflah",
-            url: "https://aflah.xyz/",
-          },
-          publisher: {
-            "@type": "Organization",
-            name: "mohd-aflah",
-            url: "https://aflah.xyz/",
-          },
+      <SplashScreen
+        onFinish={() => {
+          sessionStorage.setItem("mm_splash_shown", "1");
+          setShowSplash(false);
         }}
       />
     );
   }
-
-  if (location === "/privacy") {
-    return (
-      <Seo
-        title="Privacy Policy | Money Manager"
-        description="Read how Money Manager handles local-first financial data, shared group syncing, and account information."
-        path="/privacy"
-      />
-    );
-  }
-
-  if (location === "/transactions") {
-    return (
-      <Seo
-        title="Transactions | Money Manager"
-        description="Review income and expenses, search your history, and keep your financial records organized in Money Manager."
-        path="/transactions"
-        noIndex
-      />
-    );
-  }
-
-  if (location === "/budgets") {
-    return (
-      <Seo
-        title="Budgets | Money Manager"
-        description="Set spending limits, track budget usage, and monitor monthly progress inside Money Manager."
-        path="/budgets"
-        noIndex
-      />
-    );
-  }
-
-  if (location === "/bills") {
-    return (
-      <Seo
-        title="Bills | Money Manager"
-        description="Track upcoming payments, recurring bills, and overdue reminders in one clean view."
-        path="/bills"
-        noIndex
-      />
-    );
-  }
-
-  if (location === "/accounts") {
-    return (
-      <Seo
-        title="Accounts | Money Manager"
-        description="Manage your bank accounts, credit cards, and track balances effortlessly."
-        path="/accounts"
-        noIndex
-      />
-    );
-  }
-
-  if (location === "/piggy-bank") {
-    return (
-      <Seo
-        title="Piggy Bank | Money Manager"
-        description="Save money for specific goals and track your progress in your Piggy Bank."
-        path="/piggy-bank"
-        noIndex
-      />
-    );
-  }
-
-
-  if (location === "/notifications") {
-    return (
-      <Seo
-        title="Notifications | Money Manager"
-        description="Keep track of bill reminders, group updates, and finance activity notifications."
-        path="/notifications"
-        noIndex
-      />
-    );
-  }
-
-  if (location === "/settings") {
-    return (
-      <Seo
-        title="Settings | Money Manager"
-        description="Manage your profile, currency, theme, and account preferences in Money Manager."
-        path="/settings"
-        noIndex
-      />
-    );
-  }
-
-  return null;
-}
-
-function AppRouter() {
-  const [user, setUser] = useState(() => getCurrentUser());
-  const [showSplash, setShowSplash] = useState(true);
-
-  const handleLogin = (userData: any, token: string) => {
-    setCurrentUser(userData, token);
-    setUser(userData);
-  };
-
-
-  if (showSplash) {
-    return <SplashScreen onFinish={() => setShowSplash(false)} />;
-  }
-
   return (
     <Switch>
-      <Route path="/faq">
-        <Redirect to="/settings#faq" />
-      </Route>
+      <Route path="/faq"><Redirect to="/settings#faq" /></Route>
+      <Route path="/piggy-bank"><Redirect to="/goals" /></Route>
+      <Route path="/login"><Redirect to="/" /></Route>
       <Route path="/privacy">
-        <Suspense fallback={<div className="flex h-screen items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-[var(--c-accent)]" /></div>}>
-          <PrivacyPolicy />
-        </Suspense>
+        <Suspense fallback={<Spinner />}><PrivacyPolicy /></Suspense>
       </Route>
       <Route>
-        <Layout user={user}>
-          <Suspense fallback={<div className="flex h-full w-full items-center justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-[var(--c-accent)]" /></div>}>
+        <Layout>
+          <Suspense fallback={<Spinner />}>
             <Switch>
               <Route path="/" component={Dashboard} />
               <Route path="/transactions" component={Transactions} />
-              <Route path="/budgets" component={Budgets} />
-              <Route path="/piggy-bank" component={PiggyBank} />
-              <Route path="/bills" component={Bills} />
-              <Route path="/notifications" component={Notifications} />
               <Route path="/accounts" component={Accounts} />
+              <Route path="/budgets" component={Budgets} />
+              <Route path="/bills" component={Bills} />
+              <Route path="/goals" component={Goals} />
+              <Route path="/split" nest component={Split} />
+              <Route path="/reports" component={Reports} />
+              <Route path="/notifications" component={Notifications} />
               <Route path="/settings" component={Settings} />
               <Route>
-                <div className="flex flex-col items-center justify-center h-full gap-3 py-20">
-                  <p
-                    className="text-4xl font-bold"
-                    style={{ color: "var(--c-accent)" }}
-                  >
-                    404
-                  </p>
-                  <p className="text-sm" style={{ color: "var(--c-muted)" }}>
-                    Page not found
-                  </p>
+                <div className="flex flex-col items-center justify-center gap-3 py-24 text-center">
+                  <p className="text-5xl font-bold text-[var(--c-accent)]">404</p>
+                  <p className="text-sm text-[var(--c-muted)]">This page doesn't exist.</p>
+                  <a href="/" className="text-sm font-semibold text-[var(--c-accent)]">Go to dashboard</a>
                 </div>
               </Route>
             </Switch>
@@ -213,32 +99,25 @@ function AppRouter() {
   );
 }
 
-function App() {
+export default function App() {
+  const [toastTheme, setToastTheme] = useState<"light" | "dark">(() => resolveTheme(getStoredTheme()));
   useEffect(() => {
     initTheme();
-
-    CapacitorApp.addListener('appUrlOpen', (event) => {
-      if (event.url.includes('login-callback')) {
-        Browser.close().catch(() => {});
-        const url = new URL(event.url);
-        if (url.hash || url.search) {
-          window.location.replace(`/${url.search}${url.hash}`);
-        }
-      }
-    });
+    const obs = new MutationObserver(() => setToastTheme(document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark"));
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => obs.disconnect();
   }, []);
 
+  const base = import.meta.env.BASE_URL === "/" ? undefined : import.meta.env.BASE_URL.replace(/\/$/, "");
   return (
     <PrivacyProvider>
-      <QueryClientProvider client={queryClient}>
-          <WouterRouter base={import.meta.env.BASE_URL === "/" ? undefined : import.meta.env.BASE_URL.replace(/\/$/, "")}>
-            <RouteSeo />
-            <AppRouter />
-          </WouterRouter>
-          <Toaster />
-      </QueryClientProvider>
+      <WouterRouter base={base}>
+        <RouteSeo />
+        <AppRouter />
+        <TransactionFormHost />
+        <ConfirmHost />
+      </WouterRouter>
+      <Toaster theme={toastTheme} position="top-center" richColors closeButton />
     </PrivacyProvider>
   );
 }
-
-export default App;

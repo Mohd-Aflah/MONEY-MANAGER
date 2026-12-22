@@ -1,82 +1,68 @@
-import { useListNotifications, useMarkNotificationRead, useMarkAllNotificationsRead } from "../api-client";
-import { getListNotificationsQueryKey } from "../api-client";
-import { useQueryClient } from "@tanstack/react-query";
-import { Bell, CheckCheck } from "lucide-react";
+import { Link } from "wouter";
+import { Bell, X, CheckCheck, AlertTriangle, AlertCircle, Info, PartyPopper, RotateCcw } from "lucide-react";
+import { useData, commit } from "@/lib/store";
+import { computeNotifications, type AppNotification } from "@shared/finance";
+import { Page, PageHeader, Card, Button, IconButton, EmptyState } from "@/components/ui";
 
-const TYPE_COLORS: Record<string,string> = {
-  bill_reminder:"#FF9500", budget_alert:"#FF3B30",
-  transaction_confirmed:"#34C759", group_invite:"#BF5AF2", settlement:"#5AC8FA",
-};
-const TYPE_LABELS: Record<string,string> = {
-  bill_reminder:"Bill", budget_alert:"Budget",
-  transaction_confirmed:"Transaction", group_invite:"Group", settlement:"Settlement",
+const STYLE: Record<AppNotification["severity"], { icon: any; color: string }> = {
+  danger: { icon: AlertCircle, color: "#ef4444" },
+  warning: { icon: AlertTriangle, color: "#f59e0b" },
+  info: { icon: Info, color: "#6366f1" },
+  success: { icon: PartyPopper, color: "#10b981" },
 };
 
 export default function Notifications() {
-  const qc = useQueryClient();
-  const { data: notifications, isLoading } = useListNotifications({});
-  const markRead = useMarkNotificationRead({ mutation: { onSuccess: () => qc.invalidateQueries({ queryKey: getListNotificationsQueryKey({}) }) } });
-  const markAll  = useMarkAllNotificationsRead({ mutation: { onSuccess: () => qc.invalidateQueries({ queryKey: getListNotificationsQueryKey({}) }) } });
+  const d = useData();
+  const list = computeNotifications(d);
+  const all = computeNotifications(d, true);
+  const dismissedCount = all.length - list.length;
 
-  const list = Array.isArray(notifications) ? notifications : [];
-  const unread = list.filter((n:any) => !n.read).length;
+  const dismiss = (ids: string[]) =>
+    commit((dd) => {
+      dd.settings.dismissedNotifications = [...new Set([...dd.settings.dismissedNotifications, ...ids])];
+    });
+  const restore = () =>
+    commit((dd) => {
+      dd.settings.dismissedNotifications = [];
+    });
 
   return (
-    <div className="page-bg pb-10">
-      <div className="px-5 pt-6 pb-4 flex items-end justify-between">
-        <div>
-          <h1 className="text-[22px] font-bold" style={{color:"var(--c-text)",letterSpacing:"-0.4px"}}>Notifications</h1>
-          <p className="text-[13px] mt-0.5" style={{color:"var(--c-muted)"}}>{unread} unread</p>
-        </div>
-        {unread > 0 && (
-          <button onClick={()=>markAll.mutate()} disabled={markAll.isPending}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-2xl text-[13px] font-semibold"
-            style={{background:"var(--pill-active-bg)",color:"var(--c-accent)",border:"none",cursor:"pointer"}}>
-            <CheckCheck className="h-4 w-4"/>Mark all read
-          </button>
-        )}
-      </div>
-
-      <div className="px-5">
-        {isLoading ? (
-          <div className="flex justify-center py-16"><div className="w-6 h-6 rounded-full border-2 border-t-transparent animate-spin" style={{borderColor:"var(--c-accent-solid) transparent transparent transparent"}}/></div>
+    <Page className="max-w-3xl">
+      <PageHeader
+        title="Notifications"
+        subtitle="Bill reminders, budget alerts and split balances"
+        actions={
+          <>
+            {dismissedCount > 0 && <Button variant="ghost" size="sm" icon={RotateCcw} onClick={restore}>Show dismissed ({dismissedCount})</Button>}
+            {list.length > 0 && <Button variant="secondary" size="sm" icon={CheckCheck} onClick={() => dismiss(list.map((n) => n.id))}>Dismiss all</Button>}
+          </>
+        }
+      />
+      <Card className="!py-2">
+        {!d.settings.notifications ? (
+          <EmptyState icon={Bell} title="Notifications are off" message="Turn them on in Settings to get bill and budget alerts." action={<Link href="/settings"><Button variant="secondary" size="sm">Open settings</Button></Link>} />
         ) : list.length === 0 ? (
-          <div className="bubble rounded-[22px] flex flex-col items-center justify-center py-20">
-            <Bell className="h-12 w-12 mb-3" style={{color:"var(--c-dim)"}}/>
-            <p className="text-[16px] font-semibold" style={{color:"var(--c-muted)"}}>All caught up</p>
-            <p className="text-[13px] mt-1" style={{color:"var(--c-dim)"}}>No notifications</p>
-          </div>
+          <EmptyState icon={Bell} title="You're all caught up" message="We'll let you know when bills are due or a budget is running low." />
         ) : (
-          <div className="space-y-2.5">
-            {list.map((n:any) => {
-              const tc = TYPE_COLORS[n.type] ?? "#BF5AF2";
+          <div className="divide-y divide-[var(--c-divider)]">
+            {list.map((n) => {
+              const s = STYLE[n.severity];
               return (
-                <div key={n.id} onClick={()=>!n.read&&markRead.mutate({id:n.id})}
-                  className="flex gap-4 p-4 rounded-[22px] cursor-pointer"
-                  style={{
-                    background: n.read ? "var(--c-surface)" : "var(--bubble-bg)",
-                    backdropFilter:"blur(40px)",WebkitBackdropFilter:"blur(40px)",
-                    border:`1px solid ${n.read?"var(--c-divider)":tc+"28"}`,
-                    boxShadow: n.read?"none":`0 4px 20px rgba(0,0,0,0.12)`,
-                  }}>
-                  <div className="h-10 w-10 rounded-2xl flex items-center justify-center flex-shrink-0" style={{background:`${tc}18`}}>
-                    <Bell className="h-5 w-5" style={{color:tc}}/>
+                <div key={n.id} className="flex items-start gap-3 py-3">
+                  <div className="h-9 w-9 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: `${s.color}1f`, color: s.color }}>
+                    <s.icon className="h-[18px] w-[18px]" />
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <p className="text-[14px] font-bold truncate" style={{color:n.read?"var(--c-muted)":"var(--c-text)"}}>{n.title}</p>
-                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full flex-shrink-0" style={{background:`${tc}18`,color:tc}}>{TYPE_LABELS[n.type]??n.type}</span>
-                      {!n.read&&<span className="h-2 w-2 rounded-full flex-shrink-0" style={{background:tc}}/>}
-                    </div>
-                    <p className="text-[12px] mt-0.5" style={{color:"var(--c-muted)"}}>{n.message}</p>
-                    <p className="text-[10px] mt-1" style={{color:"var(--c-dim)"}}>{new Date(n.createdAt).toLocaleString()}</p>
-                  </div>
+                  <Link href={n.href} className="flex-1 min-w-0">
+                    <p className="text-sm font-semibold text-[var(--c-text)]">{n.title}</p>
+                    <p className="text-[13px] text-[var(--c-muted)]">{n.message}</p>
+                  </Link>
+                  <IconButton icon={X} label="Dismiss" onClick={() => dismiss([n.id])} />
                 </div>
               );
             })}
           </div>
         )}
-      </div>
-    </div>
+      </Card>
+    </Page>
   );
 }

@@ -8,14 +8,18 @@
 
 ## Features
 
-- **Offline-First:** All your financial data stays strictly on your device using local storage. 
-- **Bank Accounts & Credit Cards:** Manage multiple accounts and track their separate balances.
-- **Transactions:** Log all your income and expenses. Filter, search, and categorize to understand your cash flow.
-- **Budgets:** Set spending limits on categories and track your progress throughout the month.
-- **Bills:** Add recurring bills and get automatic reminders for upcoming and overdue payments.
-- **Piggy Bank:** Set savings goals and contribute towards them.
-- **Data & Sync:** Export a complete XML backup of your data, or generate a PDF report of your finances.
-- **Cross Platform:** Fully responsive PWA built with React, Vite, and Tailwind CSS. Capable of being wrapped into native apps via Capacitor.
+- **Offline-first & private:** everything is stored on your device. No sign-up, no servers.
+- **Accounts:** bank, savings, cash, e-wallets and credit cards (with limits and utilization). Balances are calculated from your transactions, and transfers move money between accounts.
+- **Transactions:** income, expenses and transfers with categories, notes, search, filters by month/type/account/category, and CSV export.
+- **Budgets:** monthly limits per category or overall, with "left per day" guidance and alerts at 80% and 100%.
+- **Bills:** recurring (weekly/monthly/quarterly/yearly) or one-time, reminders before the due date, mark-as-paid that records the expense and rolls the due date forward, payment history with undo.
+- **Savings goals:** targets, deadlines, the monthly amount needed, deposits and withdrawals.
+- **Split expenses (Splitwise-style):** friends and groups, split equally / by exact amounts / by percentage / by shares, per-friend and per-group balances, "simplified payments" (fewest transfers to settle a group), and settle-up records.
+- **Reports:** income vs spending, net savings trend, category breakdown with month-over-month change.
+- **Notifications:** overdue/upcoming bills, budget warnings, money you owe.
+- **Profiles:** separate data sets (e.g. personal and business), each with its own currency.
+- **Backup:** JSON backup/restore, CSV export and a PDF report. Data from older versions of the app is migrated automatically.
+- **Polish:** light/dark/auto theme, hide-amounts privacy mode, undo for deletes, mobile bottom navigation, installable PWA.
 
 ## Development
 
@@ -39,26 +43,21 @@ The project is structured as a standard Vite React application.
    ```
    The app will be available at `http://localhost:5173`.
 
-3. Build for production:
+3. Run the unit tests (money logic in `shared/`):
+   ```bash
+   npm test
+   ```
+
+4. Build for production:
    ```bash
    npm run build
    ```
    The output will be generated in the `dist` folder.
 
-## Capacitor (Mobile Apps)
+## Mobile app (iOS & Android)
 
-The project includes Capacitor for native mobile app generation.
+A native React Native app built with Expo lives in [`mobile/`](mobile/README.md). It shares all money logic with this web app through [`shared/`](shared/), stores data on the device, and supports over-the-air updates with EAS Update. See [mobile/README.md](mobile/README.md) to run it and set up OTA.
 
-To sync the web build with your native projects:
-```bash
-npx cap sync
-```
-
-To open the Android or iOS project in their respective IDEs:
-```bash
-npm run cap:open:android
-npm run cap:open:ios
-```
 
 ## Privacy
 

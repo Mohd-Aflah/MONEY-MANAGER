@@ -1,368 +1,232 @@
-import { storage } from "@/lib/storage";
-import { useState } from "react";
-import { useListBills, useCreateBill, useDeleteBill, usePayBill, useUpdateBill, useListCategories, useCreateTransaction } from "../api-client";
-import { getListBillsQueryKey, getGetUpcomingBillsQueryKey, getGetDashboardSummaryQueryKey } from "../api-client";
-import { useQueryClient } from "@tanstack/react-query";
-import { formatCurrency, formatDate } from "@/lib/api";
-import { Plus, Trash2, Check, Loader2, Receipt, RefreshCw, X, ChevronDown, Edit2 } from "lucide-react";
-import { AccountSelector } from "@/components/AccountSelector";
+import { useMemo, useState } from "react";
+import { Plus, Pencil, Receipt, Check, Trash2, History, RotateCcw } from "lucide-react";
+import { toast } from "sonner";
+import type { Bill, Frequency } from "@shared/types";
+import { useData, commit, commitWithUndo, payBill } from "@/lib/store";
+import { billStatus, undoLastBillPayment, type BillStatus } from "@shared/finance";
+import { todayISO, uid, parseAmount, round2, relativeDay, formatDate, FREQUENCY_LABEL, daysUntil, advanceByFrequency } from "@shared/format";
+import { Page, PageHeader, Card, Button, IconButton, Modal, Field, Input, Select, AmountInput, Money, EmptyState, Badge, IconBadge, Segmented, SectionTitle } from "@/components/ui";
 
-const TABS = [
-  { key:"pending", label:"Pending", color:"#FF9500" },
-  { key:"overdue", label:"Overdue", color:"#FF3B30" },
-  { key:"paid",    label:"Paid",    color:"#34C759" },
-];
+const TONE: Record<BillStatus, "danger" | "warning" | "neutral" | "success"> = { overdue: "danger", "due-soon": "warning", upcoming: "neutral", paid: "success" };
+const LABEL: Record<BillStatus, string> = { overdue: "Overdue", "due-soon": "Due soon", upcoming: "Upcoming", paid: "Paid" };
 
-const adjustAccountBalance = (accountId: string, amount: number, type: "income" | "expense", isRevert: boolean = false) => {
-  if (!accountId) return;
-  const accounts = JSON.parse(storage.getItem("mm_accounts") || "[]");
-  const cards = JSON.parse(storage.getItem("mm_cards") || "[]");
-  
-  let bankEffect = type === "expense" ? -amount : amount;
-  if (isRevert) bankEffect = -bankEffect;
-
-  let cardEffect = type === "expense" ? amount : -amount;
-  if (isRevert) cardEffect = -cardEffect;
-
-  let found = false;
-  const nextAccounts = accounts.map((a: any) => {
-    if (a.id === accountId) {
-      found = true;
-      return { ...a, balance: a.balance + bankEffect };
-    }
-    return a;
-  });
-
-  if (found) {
-    storage.setItem("mm_accounts", JSON.stringify(nextAccounts));
-    return;
-  }
-
-  const nextCards = cards.map((c: any) => {
-    if (c.id === accountId) {
-       return { ...c, balance: c.balance + cardEffect };
-    }
-    return c;
-  });
-
-  storage.setItem("mm_cards", JSON.stringify(nextCards));
-};
-
-const inp: React.CSSProperties = { background:"var(--c-input-bg)", border:"1px solid var(--c-input-border)", borderRadius:"12px", padding:"12px 14px", fontSize:"15px", color:"var(--c-text)", outline:"none", width:"100%", fontFamily:"inherit", transition:"all 0.18s ease" };
-const fi = (e:any)=>{ e.target.style.borderColor="var(--c-input-focus)"; e.target.style.boxShadow="0 0 0 3px var(--c-input-focus-shadow)"; e.target.style.background="var(--c-surface-2)"; };
-const fo = (e:any)=>{ e.target.style.borderColor="var(--c-input-border)"; e.target.style.boxShadow="none"; e.target.style.background="var(--c-input-bg)"; };
+/** Rough monthly cost of a recurring bill. */
+const monthlyCost = (b: Bill) => ({ weekly: (b.amount * 52) / 12, monthly: b.amount, quarterly: b.amount / 3, yearly: b.amount / 12, once: 0 })[b.frequency];
 
 export default function Bills() {
-  const qc = useQueryClient();
-  const [tab, setTab] = useState("pending");
-  const [showModal, setShowModal] = useState(false);
-  const user = (JSON.parse(storage.getItem("mm_user") || "{}") || {});
-  const [form, setForm] = useState({ name:"", amount:"", currency:user.currency??"USD", dueDate:"", isRecurring:false, recurringInterval:"monthly", notes:"", categoryId:"" });
+  const d = useData();
+  const [tab, setTab] = useState<"active" | "paid">("active");
+  const [editing, setEditing] = useState<Bill | "new" | null>(null);
+  const [paying, setPaying] = useState<Bill | null>(null);
+  const [history, setHistory] = useState<Bill | null>(null);
+  const rd = d.settings.reminderDays;
 
-  const { data: bills, isLoading } = useListBills({ status: tab as any });
-  const { data: categories } = useListCategories({ type:"expense" });
-  const billList = Array.isArray(bills) ? bills : [];
+  const active = useMemo(() => d.bills.filter((b) => b.active).sort((a, b) => a.dueDate.localeCompare(b.dueDate)), [d.bills]);
+  const paidOnce = d.bills.filter((b) => !b.active);
+  const overdue = active.filter((b) => billStatus(b, rd) === "overdue");
+  const next30 = active.filter((b) => daysUntil(b.dueDate) <= 30);
+  const monthly = active.reduce((s, b) => s + monthlyCost(b), 0);
+  const recentPayments = d.bills.flatMap((b) => b.history.map((h) => ({ ...h, bill: b }))).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
 
-  const createMutation = useCreateBill({ mutation: { onSuccess:()=>{ setShowModal(false); setForm({name:"",amount:"",currency:user.currency??"USD",dueDate:"",isRecurring:false,recurringInterval:"monthly",notes:"",categoryId:""}); qc.invalidateQueries({queryKey:getListBillsQueryKey({})}); qc.invalidateQueries({queryKey:getGetDashboardSummaryQueryKey({})}); } } });
-  const updateMutation = useUpdateBill({ mutation: { onSuccess:()=>{ setShowModal(false); setEditingBillId(null); setForm({name:"",amount:"",currency:user.currency??"USD",dueDate:"",isRecurring:false,recurringInterval:"monthly",notes:"",categoryId:""}); qc.invalidateQueries({queryKey:getListBillsQueryKey({})}); qc.invalidateQueries({queryKey:getGetDashboardSummaryQueryKey({})}); } } });
-  const deleteMutation = useDeleteBill({ mutation: { onSuccess:()=>qc.invalidateQueries({queryKey:getListBillsQueryKey({})}) } });
-  const payMutation    = usePayBill({    mutation: { onSuccess:()=>{ qc.invalidateQueries({queryKey:getListBillsQueryKey({})}); qc.invalidateQueries({queryKey:getGetUpcomingBillsQueryKey()}); qc.invalidateQueries({queryKey:getGetDashboardSummaryQueryKey({})}); } } });
-  const createTxMutation = useCreateTransaction({ mutation: { onSuccess: () => { qc.invalidateQueries({queryKey: ["/api/transactions"]}); } } });
-
-  const [editingBillId, setEditingBillId] = useState<number | null>(null);
-  const [billToPay, setBillToPay] = useState<any>(null);
-  
-  const [payAccountId, setPayAccountId] = useState("");
-  const [accountsList, setAccountsList] = useState<any[]>([]);
-  const [cardsList, setCardsList] = useState<any[]>([]);
-
-  const openPayModal = (b: any) => {
-    const a = JSON.parse(storage.getItem("mm_accounts") || "[]");
-    const c = JSON.parse(storage.getItem("mm_cards") || "[]");
-    setAccountsList(a);
-    setCardsList(c);
-    
-    let defaultAccId = "";
-    const defA = a.find((x:any)=>x.isDefault);
-    const defC = c.find((x:any)=>x.isDefault);
-    if (defA) defaultAccId = defA.id;
-    else if (defC) defaultAccId = defC.id;
-    else if (a.length > 0) defaultAccId = a[0].id;
-    else if (c.length > 0) defaultAccId = c[0].id;
-
-    setPayAccountId(defaultAccId);
-    setBillToPay(b);
-  };
-
-  const openAddModal = () => {
-    setEditingBillId(null);
-    setForm({name:"",amount:"",currency:user.currency??"USD",dueDate:"",isRecurring:false,recurringInterval:"monthly",notes:"",categoryId:""});
-    setShowModal(true);
-  };
-
-  const openEditModal = (b: any) => {
-    setEditingBillId(b.id);
-    setForm({
-      name: b.name,
-      amount: String(b.amount),
-      currency: b.currency,
-      dueDate: b.dueDate,
-      isRecurring: b.isRecurring,
-      recurringInterval: b.recurringInterval || "monthly",
-      notes: b.notes || "",
-      categoryId: b.categoryId ? String(b.categoryId) : ""
-    });
-    setShowModal(true);
-  };
-
-  const handleCategoryChange = (val: string) => {
-    if (val === "new") {
-      const newCat = prompt("Enter new expense category name:");
-      if (newCat && newCat.trim() !== "") {
-        const cats = JSON.parse(storage.getItem("mm_local_categories") || "[]");
-        const newId = Date.now();
-        cats.push({ id: newId, type: "expense", name: newCat.trim(), icon: "tag" });
-        storage.setItem("mm_local_categories", JSON.stringify(cats));
-        qc.invalidateQueries({queryKey: ["/api/categories"]});
-        setForm(f => ({...f, categoryId: String(newId)}));
-      }
-    } else {
-      setForm(f => ({...f, categoryId: val}));
-    }
+  const row = (b: Bill) => {
+    const st = billStatus(b, rd);
+    const cat = d.categories.find((c) => c.id === b.categoryId);
+    return (
+      <div key={b.id} className="flex items-center gap-3 py-3">
+        <IconBadge icon={cat?.icon ?? "receipt"} color={st === "overdue" ? "#ef4444" : cat?.color ?? "#a855f7"} />
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2">
+            <p className="font-medium truncate text-[var(--c-text)]">{b.name}</p>
+            <Badge tone={TONE[st]}>{LABEL[st]}</Badge>
+          </div>
+          <p className="text-[12px] text-[var(--c-muted)] truncate">
+            {b.active ? relativeDay(b.dueDate) : `Paid ${b.history[0] ? formatDate(b.history[0].date) : ""}`} · {FREQUENCY_LABEL[b.frequency]}
+            {b.accountId ? ` · ${d.accounts.find((a) => a.id === b.accountId)?.name ?? ""}` : ""}
+          </p>
+        </div>
+        <Money value={b.amount} className="font-semibold text-[var(--c-text)] hidden sm:inline" />
+        {b.active && <Button size="sm" icon={Check} onClick={() => setPaying(b)}>Pay</Button>}
+        {b.history.length > 0 && <IconButton icon={History} label="Payment history" onClick={() => setHistory(b)} />}
+        <IconButton icon={Pencil} label={`Edit ${b.name}`} onClick={() => setEditing(b)} />
+      </div>
+    );
   };
 
   return (
-    <div className="page-bg pb-10">
-      <div className="px-5 pt-6 pb-4 flex items-end justify-between">
-        <div>
-          <h1 className="text-[22px] font-bold" style={{color:"var(--c-text)",letterSpacing:"-0.4px"}}>Bills</h1>
-          <p className="text-[13px] mt-0.5" style={{color:"var(--c-muted)"}}>Track your payments</p>
-        </div>
-        <button onClick={openAddModal} className="purple-btn flex items-center gap-1.5 px-4 py-2.5 text-[14px]" style={{borderRadius:"16px"}}>
-          <Plus className="h-4 w-4"/>Add
-        </button>
+    <Page>
+      <PageHeader title="Bills" subtitle="Recurring payments and reminders" actions={<Button icon={Plus} onClick={() => setEditing("new")}>New bill</Button>} />
+
+      <div className="grid grid-cols-3 gap-3 mb-4">
+        <Card className="!p-4"><p className="text-[12px] text-[var(--c-muted)]">Overdue</p><p className={`text-xl font-bold ${overdue.length ? "text-rose-500" : "text-[var(--c-text)]"}`}>{overdue.length}</p></Card>
+        <Card className="!p-4"><p className="text-[12px] text-[var(--c-muted)]">Due in 30 days</p><Money value={next30.reduce((s, b) => s + b.amount, 0)} className="text-xl font-bold text-[var(--c-text)]" /></Card>
+        <Card className="!p-4"><p className="text-[12px] text-[var(--c-muted)]">Per month</p><Money value={monthly} className="text-xl font-bold text-[var(--c-text)]" /></Card>
       </div>
 
-      {/* Tab bar */}
-      <div className="px-5 mb-4">
-        <div className="flex rounded-2xl p-1" style={{background:"var(--c-surface)",border:"1px solid var(--c-divider)"}}>
-          {TABS.map(t=>(
-            <button key={t.key} onClick={()=>setTab(t.key)} className="flex-1 py-2.5 rounded-xl text-[13px] font-semibold transition-all"
-              style={{background:tab===t.key?"var(--bubble-bg)":"transparent",color:tab===t.key?t.color:"var(--c-muted)",border:"none",cursor:"pointer",
-                      boxShadow:tab===t.key?`0 2px 8px ${t.color}22, inset 0 1px 0 var(--bubble-highlight)`:"none"}}>
-              {t.label}
-            </button>
-          ))}
+      <Card className="mb-4">
+        <div className="flex items-center justify-between mb-1">
+          <Segmented size="sm" value={tab} onChange={setTab} options={[{ value: "active", label: `Upcoming (${active.length})` }, { value: "paid", label: `Paid one-time (${paidOnce.length})` }]} />
         </div>
-      </div>
-
-      <div className="px-5">
-        {isLoading ? (
-          <div className="flex justify-center py-16"><div className="w-6 h-6 rounded-full border-2 border-t-transparent animate-spin" style={{borderColor:"var(--c-accent-solid) transparent transparent transparent"}}/></div>
-        ) : billList.length === 0 ? (
-          <div className="bubble rounded-[22px] flex flex-col items-center justify-center py-16">
-            <Receipt className="h-10 w-10 mb-3" style={{color:"var(--c-dim)"}}/>
-            <p className="text-[15px] font-semibold" style={{color:"var(--c-muted)"}}>No {tab} bills</p>
-            <p className="text-[13px] mt-1" style={{color:"var(--c-dim)"}}>
-              {tab === "pending" ? "Tap Add to record a bill" : tab === "overdue" ? "No overdue bills" : "No paid bills yet"}
-            </p>
-          </div>
+        {(tab === "active" ? active : paidOnce).length === 0 ? (
+          <EmptyState icon={Receipt} title={tab === "active" ? "No upcoming bills" : "Nothing here yet"} message={tab === "active" ? "Add rent, subscriptions, utilities and more to get reminders." : "One-time bills move here once paid."} action={tab === "active" ? <Button icon={Plus} onClick={() => setEditing("new")}>Add a bill</Button> : undefined} />
         ) : (
-          <div className="space-y-3">
-            {billList.map((bill:any)=>{
-              const tabColor = TABS.find(t=>t.key===bill.status)?.color ?? "var(--c-muted)";
-              const catName = bill.category?.name ?? (bill.categoryId ? categories && Array.isArray(categories) ? (categories as any[]).find((c:any)=>String(c.id)===String(bill.categoryId))?.name : null : null);
-              return (
-                <div key={bill.id} className="bubble rounded-[22px] p-4 flex items-center gap-4">
-                  <div className="h-11 w-11 rounded-2xl flex items-center justify-center flex-shrink-0" style={{background:`${tabColor}18`}}>
-                    {bill.isRecurring?<RefreshCw className="h-5 w-5" style={{color:tabColor}}/>:<Receipt className="h-5 w-5" style={{color:tabColor}}/>}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <p className="text-[15px] font-bold truncate" style={{color:"var(--c-text)"}}>{bill.name}</p>
-                      {bill.isRecurring&&<span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full capitalize" style={{background:"var(--pill-active-bg)",color:"var(--c-accent)"}}>{(bill.recurringInterval || "").replace("_", " ")}</span>}
-                      {catName&&<span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full" style={{background:"rgba(191,90,242,0.12)",color:"#BF5AF2"}}>{catName}</span>}
-                    </div>
-                    <p className="text-[12px] mt-0.5 truncate" style={{color:"var(--c-dim)"}}>Due {formatDate(bill.dueDate)}</p>
-                  </div>
-                  <div className="flex items-center gap-2 flex-shrink-0">
-                    <p className="text-[15px] font-bold" style={{color:"var(--c-text)"}}>{formatCurrency(bill.amount,bill.currency)}</p>
-                    {bill.status!=="paid"&&(
-                      <button onClick={()=>openPayModal(bill)} className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-[12px] font-bold transition-transform active:scale-95" style={{background:"var(--c-accent)",color:"white",border:"none",cursor:"pointer"}}>
-                      <Check className="h-3.5 w-3.5"/> Pay
-                    </button>
-                    )}
-                    <button onClick={()=>openEditModal(bill)} className="h-8 w-8 rounded-xl flex items-center justify-center transition-opacity" style={{background:"rgba(59,130,246,0.10)",color:"#3b82f6",border:"none",cursor:"pointer"}}><Edit2 className="h-3.5 w-3.5"/></button>
-                    <button onClick={()=>deleteMutation.mutate({id:bill.id})} className="h-8 w-8 rounded-xl flex items-center justify-center"
-                      style={{background:"rgba(255,59,48,0.10)",color:"#ff7b72",border:"none",cursor:"pointer"}}>
-                      <Trash2 className="h-3.5 w-3.5"/>
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+          <div className="divide-y divide-[var(--c-divider)]">{(tab === "active" ? active : paidOnce).map(row)}</div>
         )}
-      </div>
+      </Card>
 
-      {showModal && (
-        <div className="fixed inset-0 z-[300] flex items-center justify-center">
-          <div className="absolute inset-0" style={{background:"var(--c-overlay)",backdropFilter:"blur(8px)"}} onClick={()=>setShowModal(false)}/>
-          <div className="relative w-full sm:max-w-[440px] rounded-t-[32px] sm:rounded-[28px] p-6 pb-[calc(24px+env(safe-area-inset-bottom))] overflow-y-auto max-h-[90svh] scroll-ios"
-            style={{background:"var(--c-modal)",backdropFilter:"blur(60px)",WebkitBackdropFilter:"blur(60px)",border:"1px solid var(--c-modal-border)",boxShadow:"0 -8px 60px rgba(0,0,0,0.25)"}}>
-            <div className="flex items-center justify-between mb-5">
-              <h2 className="text-[18px] font-bold" style={{color:"var(--c-text)"}}>{editingBillId ? "Edit" : "Add"} Bill</h2>
-              <button onClick={()=>setShowModal(false)} className="h-8 w-8 rounded-full flex items-center justify-center" style={{background:"var(--c-surface-2)",border:"none",cursor:"pointer"}}><X className="h-4 w-4" style={{color:"var(--c-muted)"}}/></button>
-            </div>
-            <form onSubmit={(e)=>{
-              e.preventDefault();
-              const payload = {name:form.name,amount:Number(form.amount),currency:form.currency,dueDate:form.dueDate,isRecurring:form.isRecurring,recurringInterval:form.isRecurring?form.recurringInterval as any:undefined,notes:form.notes||undefined,categoryId:form.categoryId?Number(form.categoryId):undefined};
-              if (editingBillId) {
-                updateMutation.mutate({ id: editingBillId, data: payload as any });
-              } else {
-                createMutation.mutate({ data: payload as any });
-              }
-            }} className="space-y-3">
-              <input placeholder="Bill name" value={form.name} onChange={e=>setForm(f=>({...f,name:e.target.value}))} required style={inp} onFocus={fi} onBlur={fo}/>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <input type="number" min="0" step="0.01" placeholder="Amount" value={form.amount} onChange={e=>setForm(f=>({...f,amount:e.target.value}))} required style={inp} onFocus={fi} onBlur={fo}/>
-                <input type="date" value={form.dueDate} onChange={e=>setForm(f=>({...f,dueDate:e.target.value}))} required style={inp} onFocus={fi} onBlur={fo}/>
-              </div>
-
-              {/* Category */}
-              <div className="relative">
-                <select
-                  value={form.categoryId}
-                  onChange={e=>handleCategoryChange(e.target.value)}
-                  style={{...inp,appearance:"none",WebkitAppearance:"none",paddingRight:"30px",cursor:"pointer"}}
-                  onFocus={fi}
-                  onBlur={fo}
-                >
-                  <option value="" style={{background:"var(--c-modal)"}}>Category (optional)</option>
-                  {Array.isArray(categories)&&(categories as any[]).map((c:any)=><option key={c.id} value={String(c.id)} style={{background:"var(--c-modal)"}}>{c.name}</option>)}
-                  <option value="new" style={{background:"var(--c-modal)",color:"var(--c-accent)",fontWeight:"bold"}}>+ Add New Category</option>
-                </select>
-                <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 pointer-events-none" style={{color:"var(--c-dim)"}}/>
-              </div>
-
-              <div className="flex items-center justify-between p-3.5 rounded-2xl" style={{background:"var(--c-surface)",border:"1px solid var(--c-divider)"}}>
-                <p className="text-[14px] font-medium" style={{color:"var(--c-text)"}}>Recurring bill</p>
-                <button type="button" onClick={()=>setForm(f=>({...f,isRecurring:!f.isRecurring}))} className="relative h-7 w-12 rounded-full"
-                  style={{background:form.isRecurring?"linear-gradient(135deg,#c058f5,#7c3aed)":"var(--c-surface-2)",border:"none",cursor:"pointer",transition:"background 0.2s"}}>
-                  <span className="absolute top-1 h-5 w-5 rounded-full bg-white transition-all" style={{left:form.isRecurring?"calc(100% - 24px)":"4px",boxShadow:"0 1px 4px rgba(0,0,0,0.3)"}}/>
-                </button>
-              </div>
-              {form.isRecurring&&(
-                <div className="relative">
-                  <select value={form.recurringInterval} onChange={e=>setForm(f=>({...f,recurringInterval:e.target.value}))} style={{...inp,appearance:"none",WebkitAppearance:"none",paddingRight:"30px",cursor:"pointer"}} onFocus={fi} onBlur={fo}>
-                    {[
-                      {v:"weekly",l:"Weekly"}, {v:"monthly",l:"Monthly"}, 
-                      {v:"2_months",l:"Every 2 Months"}, {v:"3_months",l:"Every 3 Months"}, 
-                      {v:"6_months",l:"Every 6 Months"}, {v:"yearly",l:"Yearly"}
-                    ].map(opt=><option key={opt.v} value={opt.v} style={{background:"var(--c-modal)"}}>{opt.l}</option>)}
-                  </select>
-                  <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 pointer-events-none" style={{color:"var(--c-dim)"}}/>
+      {recentPayments.length > 0 && (
+        <Card>
+          <SectionTitle>Recent payments</SectionTitle>
+          <div className="divide-y divide-[var(--c-divider)]">
+            {recentPayments.map((p) => (
+              <div key={p.id} className="flex items-center justify-between py-2.5 text-sm">
+                <div>
+                  <p className="text-[var(--c-text)] font-medium">{p.bill.name}</p>
+                  <p className="text-[12px] text-[var(--c-muted)]">Paid {formatDate(p.date)} · due {formatDate(p.dueDate)}</p>
                 </div>
-              )}
-              <input placeholder="Notes (optional)" value={form.notes} onChange={e=>setForm(f=>({...f,notes:e.target.value}))} style={inp} onFocus={fi} onBlur={fo}/>
-              <button type="submit" disabled={createMutation.isPending || updateMutation.isPending} className="purple-btn w-full flex items-center justify-center gap-2 py-3.5 text-[15px]" style={{borderRadius:"16px"}}>
-                {(createMutation.isPending || updateMutation.isPending)?<><Loader2 className="h-4 w-4 animate-spin"/>Saving…</>:(editingBillId ? "Save Changes" : "Add Bill")}
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Pay Confirmation Modal */}
-      {billToPay && (
-        <div className="fixed inset-0 z-[300] flex items-center justify-center p-4">
-          <div className="absolute inset-0" style={{background:"var(--c-overlay)",backdropFilter:"blur(8px)"}} onClick={()=>setBillToPay(null)}/>
-          <div className="relative w-full max-w-[340px] rounded-[24px] p-6"
-            style={{background:"var(--c-modal)",backdropFilter:"blur(60px)",border:"1px solid var(--c-modal-border)",boxShadow:"0 8px 32px rgba(0,0,0,0.2)"}}>
-            <h3 className="text-[18px] font-bold text-center mb-2" style={{color:"var(--c-text)"}}>Pay Bill</h3>
-            <p className="text-[14px] text-center mb-6" style={{color:"var(--c-muted)"}}>
-              Mark <strong>{billToPay.name}</strong> as paid?
-            </p>
-
-            <div className="flex flex-col gap-3">
-              <div className="mb-2">
-                <AccountSelector 
-                  value={payAccountId} 
-                  onChange={val => setPayAccountId(val)} 
-                  accounts={accountsList} 
-                  cards={cardsList} 
-                />
+                <Money value={p.amount} className="font-semibold text-[var(--c-text)]" />
               </div>
-
-              <button 
-                onClick={()=>{
-                  payMutation.mutate({id:billToPay.id});
-                  createTxMutation.mutate({
-                    data: {
-                      type: "expense",
-                      amount: Number(billToPay.amount),
-                      description: billToPay.name,
-                      categoryId: billToPay.categoryId ? Number(billToPay.categoryId) : undefined,
-                      currency: billToPay.currency,
-                      date: new Date().toISOString().slice(0, 10)
-                    }
-                  }, {
-                    onSuccess: (res: any) => {
-                      const newId = res?.id ?? res?.data?.id;
-                      if (payAccountId) {
-                        adjustAccountBalance(payAccountId, Number(billToPay.amount), "expense");
-                        if (newId) {
-                          const txAccs = JSON.parse(storage.getItem("mm_transaction_accounts") || "{}");
-                          txAccs[newId] = payAccountId;
-                          storage.setItem("mm_transaction_accounts", JSON.stringify(txAccs));
-                        }
-                      }
-                    }
-                  });
-                  setBillToPay(null);
-                }} 
-                disabled={payMutation.isPending}
-                className="w-full py-3.5 rounded-xl font-bold text-[14px] text-white flex items-center justify-center gap-2 transition-transform active:scale-95" 
-                style={{background:"var(--c-accent-solid)"}}
-              >
-                {payMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin"/> : "Pay & Add to Transactions"}
-              </button>
-              
-              <button 
-                onClick={()=>{
-                  payMutation.mutate({id:billToPay.id});
-                  setBillToPay(null);
-                }} 
-                disabled={payMutation.isPending}
-                className="w-full py-3.5 rounded-xl font-bold text-[14px] flex items-center justify-center transition-transform active:scale-95" 
-                style={{background:"var(--c-surface-2)", color:"var(--c-text)"}}
-              >
-                Just Mark as Paid
-              </button>
-              
-              <button 
-                onClick={()=>{
-                  payMutation.mutate({id:billToPay.id});
-                  setBillToPay(null);
-                }} 
-                disabled={payMutation.isPending}
-                className="w-full py-3.5 rounded-xl font-bold text-[14px] flex items-center justify-center gap-2 transition-transform active:scale-95" 
-                style={{background:"var(--c-surface)",color:"var(--c-text)"}}
-              >
-                {payMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin"/> : "Pay Only"}
-              </button>
-
-              <button 
-                onClick={()=>setBillToPay(null)} 
-                className="w-full py-2 mt-1 rounded-xl font-semibold text-[13px] transition-colors hover:text-[var(--c-text)]" 
-                style={{color:"var(--c-dim)"}}
-              >
-                Cancel
-              </button>
-            </div>
+            ))}
           </div>
-        </div>
+        </Card>
       )}
-    </div>
+
+      {editing && <BillForm bill={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
+      {paying && <PayForm bill={paying} onClose={() => setPaying(null)} />}
+      {history && <HistoryModal bill={d.bills.find((b) => b.id === history.id) ?? history} onClose={() => setHistory(null)} />}
+    </Page>
+  );
+}
+
+function PayForm({ bill, onClose }: { bill: Bill; onClose: () => void }) {
+  const d = useData();
+  const accounts = d.accounts.filter((a) => !a.archived);
+  const [amount, setAmount] = useState(String(bill.amount));
+  const [accountId, setAccountId] = useState(bill.accountId && accounts.some((a) => a.id === bill.accountId) ? bill.accountId : accounts[0]?.id ?? "");
+  const [date, setDate] = useState(todayISO());
+  const [error, setError] = useState<string | null>(null);
+  const save = () => {
+    const amt = round2(parseAmount(amount));
+    if (!(amt > 0)) return setError("Enter the amount paid");
+    payBill(bill.id, { accountId: accountId || undefined, amount: amt, date });
+    toast.success(`${bill.name} marked as paid`, { description: bill.frequency === "once" ? undefined : `Next due ${formatDate(advanceByFrequency(bill.dueDate, bill.frequency))}` });
+    onClose();
+  };
+  return (
+    <Modal open onClose={onClose} title={`Pay ${bill.name}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button icon={Check} onClick={save}>Mark as paid</Button></>}>
+      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save(); }}>
+        <Field label="Amount paid" error={error}><AmountInput value={amount} onChange={(e) => setAmount(e.target.value)} data-autofocus /></Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Paid from" hint="Records an expense on this account">
+            <Select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+              <option value="">Don't record a transaction</option>
+              {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </Select>
+          </Field>
+          <Field label="Date paid"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+        </div>
+        <button type="submit" className="hidden" />
+      </form>
+    </Modal>
+  );
+}
+
+function HistoryModal({ bill, onClose }: { bill: Bill; onClose: () => void }) {
+  const undoLast = () => {
+    const last = bill.history[0];
+    if (!last) return;
+    commitWithUndo("Payment undone", (dd) => undoLastBillPayment(dd, bill.id));
+    onClose();
+  };
+  return (
+    <Modal open onClose={onClose} title={`${bill.name} · history`} footer={<><Button variant="danger" icon={RotateCcw} onClick={undoLast} className="mr-auto">Undo last payment</Button><Button variant="secondary" onClick={onClose}>Close</Button></>}>
+      <div className="divide-y divide-[var(--c-divider)]">
+        {bill.history.map((h) => (
+          <div key={h.id} className="flex justify-between py-2.5 text-sm">
+            <div>
+              <p className="text-[var(--c-text)]">{formatDate(h.date)}</p>
+              <p className="text-[12px] text-[var(--c-muted)]">For due date {formatDate(h.dueDate)}{h.txId ? " · recorded as expense" : ""}</p>
+            </div>
+            <Money value={h.amount} className="font-semibold text-[var(--c-text)]" />
+          </div>
+        ))}
+      </div>
+    </Modal>
+  );
+}
+
+function BillForm({ bill, onClose }: { bill: Bill | null; onClose: () => void }) {
+  const d = useData();
+  const [name, setName] = useState(bill?.name ?? "");
+  const [amount, setAmount] = useState(bill ? String(bill.amount) : "");
+  const [dueDate, setDueDate] = useState(bill?.dueDate ?? todayISO());
+  const [frequency, setFrequency] = useState<Frequency>(bill?.frequency ?? "monthly");
+  const [categoryId, setCategoryId] = useState(bill?.categoryId ?? "cat_utilities");
+  const [accountId, setAccountId] = useState(bill?.accountId ?? "");
+  const [error, setError] = useState<string | null>(null);
+
+  const save = () => {
+    if (!name.trim()) return setError("Name the bill");
+    const amt = round2(parseAmount(amount));
+    if (!(amt > 0)) return setError("Enter an amount above zero");
+    if (!dueDate) return setError("Pick a due date");
+    commit((dd) => {
+      const fields = { name: name.trim(), amount: amt, dueDate, frequency, categoryId: d.categories.some((c) => c.id === categoryId) ? categoryId : undefined, accountId: accountId || undefined };
+      if (bill) {
+        const b = dd.bills.find((x) => x.id === bill.id);
+        if (b) Object.assign(b, fields, { active: true });
+      } else dd.bills.push({ id: uid(), ...fields, active: true, history: [], createdAt: new Date().toISOString() });
+    });
+    onClose();
+  };
+
+  const remove = () => {
+    if (!bill) return;
+    commitWithUndo(`${bill.name} deleted`, (dd) => {
+      dd.bills = dd.bills.filter((b) => b.id !== bill.id);
+    });
+    onClose();
+  };
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={bill ? "Edit bill" : "New bill"}
+      footer={
+        <>
+          {bill && <Button variant="danger" icon={Trash2} onClick={remove} className="mr-auto">Delete</Button>}
+          <Button variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button onClick={save}>Save</Button>
+        </>
+      }
+    >
+      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save(); }}>
+        <Field label="Name" error={error}><Input value={name} onChange={(e) => { setName(e.target.value); setError(null); }} placeholder="e.g. Rent, Netflix" maxLength={40} data-autofocus /></Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Amount"><AmountInput value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+          <Field label={bill?.history.length ? "Next due date" : "Due date"}><Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></Field>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Repeats">
+            <Select value={frequency} onChange={(e) => setFrequency(e.target.value as Frequency)}>
+              {(Object.keys(FREQUENCY_LABEL) as Frequency[]).map((f) => <option key={f} value={f}>{FREQUENCY_LABEL[f]}</option>)}
+            </Select>
+          </Field>
+          <Field label="Category">
+            <Select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+              <option value="">None</option>
+              {d.categories.filter((c) => c.type === "expense").map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </Select>
+          </Field>
+        </div>
+        <Field label="Usually paid from (optional)">
+          <Select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+            <option value="">Ask when paying</option>
+            {d.accounts.filter((a) => !a.archived).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </Select>
+        </Field>
+        <button type="submit" className="hidden" />
+      </form>
+    </Modal>
   );
 }

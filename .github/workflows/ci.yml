@@ -1,10 +1,10 @@
-﻿name: CI
+name: CI
 
 on:
   push:
-    branches: ["main", "prod-branch"]
+    branches: ["main", "Working-branch", "Prod-branch"]
   pull_request:
-    branches: ["main"]
+    branches: ["main", "Prod-branch"]
   workflow_dispatch:
 
 jobs:
@@ -27,5 +27,33 @@ jobs:
       - name: Type check
         run: npm run typecheck
 
+      - name: Unit tests
+        run: npm test
+
       - name: Build
         run: npm run build
+
+  mobile:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "npm"
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type check (app + shared logic)
+        run: npx tsc --noEmit
+
+      - name: Bundle iOS and Android JavaScript
+        run: npx expo export --platform android --platform ios --output-dir /tmp/expo-export

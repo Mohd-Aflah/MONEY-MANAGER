@@ -1,198 +1,183 @@
-import { storage } from "@/lib/storage";
-import { useState } from "react";
-import { useListBudgets, useCreateBudget, useDeleteBudget, useUpdateBudget, useListCategories } from "../api-client";
-import { getListBudgetsQueryKey } from "../api-client";
-import { useQueryClient } from "@tanstack/react-query";
-import { formatCurrency } from "@/lib/api";
-import { Plus, Trash2, Loader2, X, ChevronDown, PieChart, Edit2 } from "lucide-react";
-
-const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-
-const inp: React.CSSProperties = { background:"var(--c-input-bg)", border:"1px solid var(--c-input-border)", borderRadius:"12px", padding:"12px 14px", fontSize:"15px", color:"var(--c-text)", outline:"none", width:"100%", fontFamily:"inherit", transition:"all 0.18s ease" };
-const fi = (e:any)=>{ e.target.style.borderColor="var(--c-input-focus)"; e.target.style.boxShadow="0 0 0 3px var(--c-input-focus-shadow)"; e.target.style.background="var(--c-surface-2)"; };
-const fo = (e:any)=>{ e.target.style.borderColor="var(--c-input-border)"; e.target.style.boxShadow="none"; e.target.style.background="var(--c-input-bg)"; };
-
-const barColor = (pct:number) => pct>=100?"#FF3B30":pct>=80?"#FF9500":"#34C759";
+import { useMemo, useState } from "react";
+import { Link } from "wouter";
+import { Plus, Pencil, ChartPie, Trash2 } from "lucide-react";
+import type { Budget } from "@shared/types";
+import { useData, commit, commitWithUndo } from "@/lib/store";
+import { budgetProgress, categorySpending } from "@shared/finance";
+import { todayISO, monthKey, uid, parseAmount, round2, parseDate } from "@shared/format";
+import { Page, PageHeader, Card, Button, IconButton, Modal, Field, Select, AmountInput, Money, Progress, EmptyState, Badge, IconBadge, MonthSwitcher, SectionTitle } from "@/components/ui";
 
 export default function Budgets() {
-  const qc = useQueryClient();
-  const now = new Date();
-  const [month, setMonth] = useState(now.getMonth()+1);
-  const [year,  setYear]  = useState(now.getFullYear());
-  const [showModal, setShowModal] = useState(false);
-  const user = (JSON.parse(storage.getItem("mm_user") || "{}") || {});
-  const [form, setForm] = useState({ categoryId:"", amount:"", currency:user.currency??"USD" });
+  const d = useData();
+  const thisMonth = monthKey(todayISO());
+  const [month, setMonth] = useState(thisMonth);
+  const [editing, setEditing] = useState<Budget | "new" | { categoryId: string } | null>(null);
+  const rows = useMemo(() => budgetProgress(d, month), [d, month]);
+  const overall = rows.find((r) => r.categoryId === null);
+  const catRows = rows.filter((r) => r.categoryId !== null).sort((a, b) => b.pct - a.pct);
+  const unbudgeted = categorySpending(d, month).filter((c) => c.id !== "__none" && !d.budgets.some((b) => b.categoryId === c.id));
 
-  const params = { month, year };
-  const { data: budgets, isLoading } = useListBudgets(params);
-  const { data: categories } = useListCategories({ type:"expense" });
+  const daysLeft = (() => {
+    if (month !== thisMonth) return null;
+    const t = parseDate(todayISO());
+    return new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate() - t.getDate() + 1;
+  })();
 
-  const createMutation = useCreateBudget({ mutation: { onSuccess:()=>{ setShowModal(false); setForm({categoryId:"",amount:"",currency:user.currency??"USD"}); qc.invalidateQueries({queryKey:getListBudgetsQueryKey(params)}); } } });
-  const updateMutation = useUpdateBudget({ mutation: { onSuccess:()=>{ setShowModal(false); setEditingBudgetId(null); setForm({categoryId:"",amount:"",currency:user.currency??"USD"}); qc.invalidateQueries({queryKey:getListBudgetsQueryKey(params)}); } } });
-  const deleteMutation = useDeleteBudget({ mutation: { onSuccess:()=>qc.invalidateQueries({queryKey:getListBudgetsQueryKey(params)}) } });
+  const totalBudget = catRows.reduce((s, r) => s + r.amount, 0);
+  const totalSpent = catRows.reduce((s, r) => s + r.spent, 0);
 
-  const [editingBudgetId, setEditingBudgetId] = useState<number | null>(null);
+  return (
+    <Page>
+      <PageHeader title="Budgets" subtitle="Monthly limits that repeat every month" actions={<><MonthSwitcher value={month} onChange={setMonth} /><Button icon={Plus} onClick={() => setEditing("new")}>New budget</Button></>} />
 
-  const openAddModal = () => {
-    setEditingBudgetId(null);
-    setForm({categoryId:"",amount:"",currency:user.currency??"USD"});
-    setShowModal(true);
-  };
+      {rows.length === 0 ? (
+        <Card><EmptyState icon={ChartPie} title="No budgets yet" message="Set a monthly limit for a category, or one overall limit for all spending." action={<Button icon={Plus} onClick={() => setEditing("new")}>Create a budget</Button>} /></Card>
+      ) : (
+        <>
+          <div className="grid sm:grid-cols-2 gap-4 mb-4">
+            {overall ? (
+              <Card>
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-sm font-semibold text-[var(--c-text)]">Overall monthly budget</p>
+                  <IconButton icon={Pencil} label="Edit overall budget" onClick={() => setEditing(d.budgets.find((b) => b.id === overall.id)!)} />
+                </div>
+                <div className="flex items-baseline gap-2 mb-2">
+                  <Money value={overall.spent} className="text-2xl font-bold text-[var(--c-text)]" />
+                  <span className="text-sm text-[var(--c-muted)]">of <Money value={overall.amount} /></span>
+                </div>
+                <Progress value={overall.pct} />
+                <p className="text-[12px] text-[var(--c-muted)] mt-2">
+                  {overall.remaining >= 0 ? <><Money value={overall.remaining} /> left</> : <span className="text-rose-500"><Money value={-overall.remaining} /> over budget</span>}
+                  {daysLeft && overall.remaining > 0 ? <> · about <Money value={overall.remaining / daysLeft} /> a day for {daysLeft} days</> : null}
+                </p>
+              </Card>
+            ) : (
+              <Card className="flex flex-col justify-center">
+                <p className="text-sm font-semibold text-[var(--c-text)]">No overall budget</p>
+                <p className="text-[13px] text-[var(--c-muted)] mb-3">Cap total monthly spending across every category.</p>
+                <Button size="sm" variant="secondary" className="self-start" onClick={() => setEditing({ categoryId: "" })}>Set overall budget</Button>
+              </Card>
+            )}
+            <Card>
+              <p className="text-sm font-semibold text-[var(--c-text)] mb-2">Category budgets</p>
+              <div className="flex items-baseline gap-2 mb-2">
+                <Money value={totalSpent} className="text-2xl font-bold text-[var(--c-text)]" />
+                <span className="text-sm text-[var(--c-muted)]">of <Money value={totalBudget} /></span>
+              </div>
+              <Progress value={totalBudget ? (totalSpent / totalBudget) * 100 : 0} />
+              <p className="text-[12px] text-[var(--c-muted)] mt-2">
+                {catRows.filter((r) => r.status === "over").length} over · {catRows.filter((r) => r.status === "warn").length} close to limit · {catRows.filter((r) => r.status === "ok").length} on track
+              </p>
+            </Card>
+          </div>
 
-  const openEditModal = (b: any) => {
-    setEditingBudgetId(b.id);
-    setForm({
-      categoryId: b.categoryId ? String(b.categoryId) : "",
-      amount: String(b.amount),
-      currency: b.currency
+          {catRows.length > 0 && (
+            <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4 mb-4">
+              {catRows.map((r) => (
+                <Card key={r.id}>
+                  <div className="flex items-center gap-3 mb-3">
+                    <IconBadge icon={r.icon} color={r.color} />
+                    <div className="flex-1 min-w-0">
+                      <p className="font-semibold truncate text-[var(--c-text)]">{r.name}</p>
+                      <p className="text-[12px] text-[var(--c-muted)]"><Money value={r.spent} /> of <Money value={r.amount} /></p>
+                    </div>
+                    {r.status === "over" ? <Badge tone="danger">Over</Badge> : r.status === "warn" ? <Badge tone="warning">{Math.round(r.pct)}%</Badge> : <Badge tone="success">{Math.round(r.pct)}%</Badge>}
+                    <IconButton icon={Pencil} label={`Edit ${r.name} budget`} onClick={() => setEditing(d.budgets.find((b) => b.id === r.id)!)} />
+                  </div>
+                  <Progress value={r.pct} />
+                  <div className="flex justify-between text-[12px] mt-2">
+                    <span className={r.remaining < 0 ? "text-rose-500" : "text-[var(--c-muted)]"}>
+                      {r.remaining >= 0 ? <><Money value={r.remaining} /> left</> : <><Money value={-r.remaining} /> over</>}
+                    </span>
+                    <Link href={`/transactions?category=${r.categoryId}`} className="text-[var(--c-accent)] font-semibold">Transactions</Link>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+
+      {unbudgeted.length > 0 && (
+        <Card>
+          <SectionTitle>Spending without a budget</SectionTitle>
+          <div className="divide-y divide-[var(--c-divider)]">
+            {unbudgeted.map((c) => (
+              <div key={c.id} className="flex items-center gap-3 py-2.5">
+                <IconBadge icon={c.icon} color={c.color} size={32} />
+                <span className="flex-1 text-sm text-[var(--c-text)] truncate">{c.name}</span>
+                <Money value={c.amount} className="text-sm font-semibold text-[var(--c-text)]" />
+                <Button size="sm" variant="secondary" onClick={() => setEditing({ categoryId: c.id })}>Set budget</Button>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      {editing && <BudgetForm init={editing} onClose={() => setEditing(null)} />}
+    </Page>
+  );
+}
+
+function BudgetForm({ init, onClose }: { init: Budget | "new" | { categoryId: string }; onClose: () => void }) {
+  const d = useData();
+  const existing = init !== "new" && "id" in init ? init : null;
+  const preset = init !== "new" && !("id" in init) ? init.categoryId : undefined;
+  const taken = new Set(d.budgets.filter((b) => b.id !== existing?.id).map((b) => b.categoryId ?? "__all"));
+  const options = d.categories.filter((c) => c.type === "expense" && !taken.has(c.id));
+  const firstFree = taken.has("__all") ? options[0]?.id ?? "" : "__all";
+  const [cat, setCat] = useState(existing ? existing.categoryId ?? "__all" : preset === "" ? "__all" : preset ?? firstFree);
+  const [amount, setAmount] = useState(existing ? String(existing.amount) : "");
+  const [error, setError] = useState<string | null>(null);
+
+  const save = () => {
+    const amt = round2(parseAmount(amount));
+    if (!(amt > 0)) return setError("Enter a monthly limit above zero");
+    if (!cat) return setError("Pick a category");
+    const categoryId = cat === "__all" ? null : cat;
+    commit((dd) => {
+      if (existing) {
+        const b = dd.budgets.find((x) => x.id === existing.id);
+        if (b) Object.assign(b, { categoryId, amount: amt });
+      } else dd.budgets.push({ id: uid(), categoryId, amount: amt });
     });
-    setShowModal(true);
+    onClose();
   };
 
-  const list = Array.isArray(budgets) ? budgets : [];
-  const totalBudget = list.reduce((s:number,b:any)=>s+b.amount,0);
-  const totalSpent  = list.reduce((s:number,b:any)=>s+b.spent,0);
-  const overallPct  = totalBudget>0 ? Math.min(100,(totalSpent/totalBudget)*100) : 0;
-
-  // Category add inline
-  const handleCategoryChange = (val: string) => {
-    if (val === "new") {
-      const newCat = prompt("Enter new expense category name:");
-      if (newCat && newCat.trim() !== "") {
-        const cats = JSON.parse(storage.getItem("mm_local_categories") || "[]");
-        const newId = Date.now();
-        cats.push({ id: newId, type: "expense", name: newCat.trim(), icon: "tag" });
-        storage.setItem("mm_local_categories", JSON.stringify(cats));
-        qc.invalidateQueries({queryKey: ["/api/categories"]});
-        setForm(f => ({...f, categoryId: String(newId)}));
-      }
-    } else {
-      setForm(f => ({...f, categoryId: val}));
-    }
+  const remove = () => {
+    if (!existing) return;
+    commitWithUndo("Budget removed", (dd) => {
+      dd.budgets = dd.budgets.filter((b) => b.id !== existing.id);
+    });
+    onClose();
   };
 
   return (
-    <div className="page-bg pb-10">
-      <div className="px-5 pt-6 pb-4 flex items-end justify-between">
-        <div>
-          <h1 className="text-[22px] font-bold" style={{color:"var(--c-text)",letterSpacing:"-0.4px"}}>Budgets</h1>
-          <p className="text-[13px] mt-0.5" style={{color:"var(--c-muted)"}}>Track your limits</p>
-        </div>
-        <button onClick={openAddModal} className="purple-btn flex items-center gap-1.5 px-4 py-2.5 text-[14px]" style={{borderRadius:"16px"}}>
-          <Plus className="h-4 w-4"/>Add
-        </button>
-      </div>
-
-      <div className="px-5 mb-4 flex gap-2.5">
-        <div className="relative flex-1">
-          <select value={month} onChange={e=>setMonth(Number(e.target.value))} style={{...inp,appearance:"none",WebkitAppearance:"none",paddingRight:"30px",cursor:"pointer"}} onFocus={fi} onBlur={fo}>
-            {MONTHS.map((m,i)=><option key={i+1} value={i+1} style={{background:"var(--c-modal)"}}>{m}</option>)}
-          </select>
-          <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 pointer-events-none" style={{color:"var(--c-dim)"}}/>
-        </div>
-        <div className="relative w-[100px]">
-          <select value={year} onChange={e=>setYear(Number(e.target.value))} style={{...inp,appearance:"none",WebkitAppearance:"none",paddingRight:"28px",cursor:"pointer"}} onFocus={fi} onBlur={fo}>
-            {[now.getFullYear()-1,now.getFullYear(),now.getFullYear()+1].map(y=><option key={y} value={y} style={{background:"var(--c-modal)"}}>{y}</option>)}
-          </select>
-          <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 pointer-events-none" style={{color:"var(--c-dim)"}}/>
-        </div>
-      </div>
-
-      <div className="px-5 space-y-3">
-        {/* Overall */}
-        {list.length > 0 && (
-          <div className="bubble rounded-[22px] p-5">
-            <div className="flex items-center justify-between mb-3">
-              <p className="text-[15px] font-bold" style={{color:"var(--c-text)"}}>Overall Budget</p>
-              <span className="text-[13px] font-bold" style={{color:barColor(overallPct)}}>{overallPct.toFixed(0)}%</span>
-            </div>
-            <div className="h-3 rounded-full overflow-hidden" style={{background:"var(--c-surface-2)"}}>
-              <div className="h-full rounded-full transition-all duration-700" style={{width:`${overallPct}%`,background:`linear-gradient(90deg,${barColor(overallPct)},${barColor(overallPct)}bb)`,boxShadow:`0 0 12px ${barColor(overallPct)}55`}}/>
-            </div>
-            <div className="flex justify-between mt-2">
-              <span className="text-[12px]" style={{color:"var(--c-muted)"}}>Spent {formatCurrency(totalSpent,user.currency)}</span>
-              <span className="text-[12px]" style={{color:"var(--c-muted)"}}>of {formatCurrency(totalBudget,user.currency)}</span>
-            </div>
-          </div>
-        )}
-
-        {isLoading ? (
-          <div className="flex justify-center py-12"><div className="w-6 h-6 rounded-full border-2 border-t-transparent animate-spin" style={{borderColor:"var(--c-accent-solid) transparent transparent transparent"}}/></div>
-        ) : list.length === 0 ? (
-          <div className="bubble rounded-[22px] flex flex-col items-center justify-center py-16">
-            <PieChart className="h-10 w-10 mb-3" style={{color:"var(--c-dim)"}}/>
-            <p className="text-[15px] font-semibold" style={{color:"var(--c-muted)"}}>No budgets yet</p>
-            <p className="text-[13px] mt-1" style={{color:"var(--c-dim)"}}>Tap Add to set a limit</p>
-          </div>
-        ) : list.map((b:any)=>{
-          const pct=Math.min(100,b.percentage??0);
-          const bc=barColor(pct);
-          return (
-            <div key={b.id} className="bubble rounded-[22px] p-5">
-              <div className="flex items-start justify-between mb-3 gap-2">
-                <div className="flex-1 min-w-0">
-                  <p className="text-[15px] font-bold truncate" style={{color:"var(--c-text)"}}>{b.category?.name??"All Expenses"}</p>
-                  <p className="text-[12px] mt-0.5 truncate" style={{color:"var(--c-muted)"}}>{formatCurrency(b.spent??0,b.currency)} of {formatCurrency(b.amount,b.currency)}</p>
-                </div>
-                <div className="flex items-center gap-2 flex-shrink-0">
-                  {pct>=100&&<span className="text-[11px] font-bold px-2 py-1 rounded-full" style={{background:"rgba(255,59,48,0.12)",color:"#ff7b72"}}>Over budget</span>}
-                  {pct>=80&&pct<100&&<span className="text-[11px] font-bold px-2 py-1 rounded-full" style={{background:"rgba(255,149,0,0.10)",color:"#FF9500"}}>⚠ Warning</span>}
-                  <button onClick={()=>openEditModal(b)} className="h-7 w-7 rounded-xl flex items-center justify-center transition-opacity" style={{background:"rgba(59,130,246,0.10)",color:"#3b82f6",border:"none",cursor:"pointer"}}><Edit2 className="h-3.5 w-3.5"/></button>
-                  <button onClick={()=>deleteMutation.mutate({id:b.id})} className="h-7 w-7 rounded-xl flex items-center justify-center" style={{background:"rgba(255,59,48,0.10)",color:"#ff7b72",border:"none",cursor:"pointer"}}><Trash2 className="h-3.5 w-3.5"/></button>
-                </div>
-              </div>
-              <div className="h-3 rounded-full overflow-hidden" style={{background:"var(--c-surface-2)"}}>
-                <div className="h-full rounded-full transition-all duration-700" style={{width:`${pct}%`,background:`linear-gradient(90deg,${bc},${bc}bb)`,boxShadow:`0 0 12px ${bc}44`}}/>
-              </div>
-              <p className="text-[11px] mt-2" style={{color:"var(--c-muted)"}}>
-                {pct>=100?`${formatCurrency((b.spent??0)-b.amount,b.currency)} over limit`:`${formatCurrency(b.remaining??0,b.currency)} remaining`}
-              </p>
-            </div>
-          );
-        })}
-      </div>
-
-      {showModal && (
-        <div className="fixed inset-0 z-[300] flex items-center justify-center">
-          <div className="absolute inset-0" style={{background:"var(--c-overlay)",backdropFilter:"blur(8px)"}} onClick={()=>setShowModal(false)}/>
-          <div className="relative w-full sm:max-w-[420px] rounded-t-[32px] sm:rounded-[28px] p-6 pb-[calc(24px+env(safe-area-inset-bottom))] max-h-[90dvh] overflow-y-auto scroll-ios"
-            style={{background:"var(--c-modal)",backdropFilter:"blur(60px)",WebkitBackdropFilter:"blur(60px)",border:"1px solid var(--c-modal-border)",boxShadow:"0 -8px 60px rgba(0,0,0,0.25)"}}>
-            <div className="flex items-center justify-between mb-5">
-              <h2 className="text-[18px] font-bold" style={{color:"var(--c-text)"}}>{editingBudgetId ? "Edit" : "Create"} Budget</h2>
-              <button onClick={()=>setShowModal(false)} className="h-8 w-8 rounded-full flex items-center justify-center" style={{background:"var(--c-surface-2)",border:"none",cursor:"pointer"}}><X className="h-4 w-4" style={{color:"var(--c-muted)"}}/></button>
-            </div>
-            <form onSubmit={(e)=>{
-              e.preventDefault();
-              const payload = {amount:Number(form.amount),month,year,categoryId:form.categoryId?Number(form.categoryId):undefined,currency:form.currency};
-              if (editingBudgetId) {
-                updateMutation.mutate({ id: editingBudgetId, data: payload as any });
-              } else {
-                createMutation.mutate({ data: payload as any });
-              }
-            }} className="space-y-3">
-              {/* Category dropdown with add new */}
-              <div className="relative">
-                <select
-                  value={form.categoryId}
-                  onChange={e=>handleCategoryChange(e.target.value)}
-                  style={{...inp,appearance:"none",WebkitAppearance:"none",paddingRight:"30px",cursor:"pointer"}}
-                  onFocus={fi}
-                  onBlur={fo}
-                >
-                  <option value="" style={{background:"var(--c-modal)"}}>All expenses</option>
-                  {Array.isArray(categories)&&categories.map((c:any)=><option key={c.id} value={String(c.id)} style={{background:"var(--c-modal)"}}>{c.name}</option>)}
-                  <option value="new" style={{background:"var(--c-modal)",color:"var(--c-accent)",fontWeight:"bold"}}>+ Add New Category</option>
-                </select>
-                <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 pointer-events-none" style={{color:"var(--c-dim)"}}/>
-              </div>
-              <input type="number" min="0" step="0.01" placeholder="Budget amount" value={form.amount} onChange={e=>setForm(f=>({...f,amount:e.target.value}))} required style={{...inp,fontSize:"22px",fontWeight:"700",textAlign:"center"}} onFocus={fi} onBlur={fo}/>
-              <button type="submit" disabled={createMutation.isPending || updateMutation.isPending} className="purple-btn w-full flex items-center justify-center gap-2 py-3.5 text-[15px]" style={{borderRadius:"16px"}}>
-                {(createMutation.isPending || updateMutation.isPending)?<><Loader2 className="h-4 w-4 animate-spin"/>Saving…</>:(editingBudgetId ? "Save Changes" : "Create Budget")}
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
-    </div>
+    <Modal
+      open
+      onClose={onClose}
+      title={existing ? "Edit budget" : "New budget"}
+      footer={
+        <>
+          {existing && <Button variant="danger" icon={Trash2} onClick={remove} className="mr-auto">Delete</Button>}
+          <Button variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button onClick={save}>Save</Button>
+        </>
+      }
+    >
+      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save(); }}>
+        <Field label="Applies to">
+          <Select value={cat} onChange={(e) => setCat(e.target.value)}>
+            {(!taken.has("__all") || cat === "__all") && <option value="__all">All spending (overall)</option>}
+            {options.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            {cat && cat !== "__all" && !options.some((c) => c.id === cat) && <option value={cat}>{d.categories.find((c) => c.id === cat)?.name ?? "Category"}</option>}
+          </Select>
+        </Field>
+        <Field label="Monthly limit" error={error}>
+          <AmountInput value={amount} onChange={(e) => { setAmount(e.target.value); setError(null); }} data-autofocus />
+        </Field>
+        <button type="submit" className="hidden" />
+      </form>
+    </Modal>
   );
 }

@@ -1,4 +1,4 @@
-﻿# ── Build output ──────────────────────────────────────────────
+# ── Build output ──────────────────────────────────────────────
 dist/
 tmp/
 out-tsc/
@@ -39,21 +39,3 @@ yarn-error.log
 /.sass-cache
 /coverage
 /typings
-
-# ── Capacitor / Android ───────────────────────────────────────
-android/.gradle
-android/.idea
-android/app/build
-android/build
-android/local.properties
-android/app/release/
-android/app/debug/
-android/app/outputs/
-android/app/src/main/res/mipmap-*/
-android/app/src/main/res/drawable-*/splash.png
-android/app/src/main/res/drawable-*/splash-*.png
-android/app/src/main/res/drawable*/splash*
-
-# ── iOS ───────────────────────────────────────────────────────
-ios/App/Pods/
-ios/.xcode.env.local
