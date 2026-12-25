@@ -23,6 +23,7 @@ export default function More() {
           {item("Accounts", "wallet", "#6366f1", "/more/accounts", fmt(worth.net, { compact: true }))}
           {item("Budgets", "pie-chart", "#f59e0b", "/more/budgets", over ? `${over} over` : `${d.budgets.length}`)}
           {item("Bills", "receipt", "#ef4444", "/more/bills", due ? `${due} due` : `${d.bills.filter((b) => b.active).length}`)}
+          {item("Repeating", "repeat", "#3b82f6", "/more/recurring", `${d.recurring.length}`)}
           {item("Savings goals", "flag", "#10b981", "/more/goals", `${d.goals.length}`)}
           {item("Reports", "bar-chart", "#06b6d4", "/more/reports")}
         </List>

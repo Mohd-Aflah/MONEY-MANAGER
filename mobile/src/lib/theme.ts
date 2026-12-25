@@ -1,4 +1,4 @@
-import { useColorScheme } from "react-native";
+import { useScheme } from "./theme-choice";
 
 const light = {
   bg: "#f2f2f7",
@@ -41,7 +41,7 @@ const dark: typeof light = {
 export type Theme = typeof light;
 
 export function useTheme(): Theme {
-  return useColorScheme() === "dark" ? dark : light;
+  return useScheme() === "dark" ? dark : light;
 }
 
 export const radius = { sm: 10, md: 14, lg: 20 };

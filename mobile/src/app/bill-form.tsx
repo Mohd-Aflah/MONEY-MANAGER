@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import type { Frequency } from "@shared/types";
 import { undoLastBillPayment } from "@shared/finance";
-import { FREQUENCY_LABEL, formatDate, parseAmount, round2, todayISO, uid } from "@shared/format";
+import { FREQUENCY_LABEL, dayOfMonth, formatDate, parseAmount, round2, todayISO, uid } from "@shared/format";
 import { commit, commitWithUndo, useData, useMoney } from "@/lib/store";
 import { useTheme } from "@/lib/theme";
 import { ACCOUNT_ICON, iconFor } from "@/lib/icons";
@@ -23,7 +23,7 @@ export default function BillForm() {
   const [amount, setAmount] = useState(bill ? String(bill.amount) : "");
   const [dueDate, setDueDate] = useState(bill?.dueDate ?? todayISO());
   const [frequency, setFrequency] = useState<Frequency>(bill?.frequency ?? "monthly");
-  const [categoryId, setCategoryId] = useState(bill?.categoryId ?? d.categories.find((c) => c.id === "cat_bills")?.id ?? NONE);
+  const [categoryId, setCategoryId] = useState(bill?.categoryId ?? d.categories.find((c) => c.id === "cat_utilities")?.id ?? NONE);
   const [accountId, setAccountId] = useState(bill?.accountId ?? NONE);
   const [error, setError] = useState<string | null>(null);
 
@@ -37,8 +37,8 @@ export default function BillForm() {
       accountId: accountId === NONE ? undefined : accountId,
     };
     commit((dd) => {
-      if (bill) Object.assign(dd.bills.find((b) => b.id === bill.id)!, fields, { active: bill.active || dueDate !== bill.dueDate });
-      else dd.bills.push({ id: uid(), ...fields, active: true, history: [], createdAt: new Date().toISOString() });
+      if (bill) Object.assign(dd.bills.find((b) => b.id === bill.id)!, fields, { active: bill.active || dueDate !== bill.dueDate }, dueDate !== bill.dueDate && { anchorDay: dayOfMonth(dueDate) });
+      else dd.bills.push({ id: uid(), ...fields, anchorDay: dayOfMonth(dueDate), active: true, history: [], createdAt: new Date().toISOString() });
     });
     success();
     router.back();

@@ -4,7 +4,7 @@ import {
   type PressableProps, type ScrollViewProps, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle,
 } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { colorFor, initials } from "@shared/format";
+import { colorFor, initials, parseAmount } from "@shared/format";
 import { useTheme, radius, type Theme } from "@/lib/theme";
 import { iconFor, type IconName } from "@/lib/icons";
 import { useMoney } from "@/lib/store";
@@ -321,6 +321,13 @@ export function Input(props: TextInputProps) {
   );
 }
 
+/** Typing keeps the raw text; a pasted amount such as "1,234.50" is read as a whole. */
+function cleanAmount(v: string, before: string): string {
+  const pasted = v.length > before.length + 1 ? parseAmount(v.replace(/[^0-9.,]/g, "")) : NaN;
+  if (Number.isFinite(pasted)) return String(pasted);
+  return v.replace(",", ".").replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1");
+}
+
 /** Big currency amount input. Keeps the raw text so "12." can be typed. */
 export function AmountInput({ value, onChange, autoFocus, color, currency }: { value: string; onChange: (v: string) => void; autoFocus?: boolean; color?: string; currency: string }) {
   const t = useTheme();
@@ -329,7 +336,7 @@ export function AmountInput({ value, onChange, autoFocus, color, currency }: { v
       <Text style={{ color: t.muted, fontSize: 22, fontWeight: "600" }}>{currency}</Text>
       <TextInput
         value={value}
-        onChangeText={(v) => onChange(v.replace(",", ".").replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1"))}
+        onChangeText={(v) => onChange(cleanAmount(v, value))}
         keyboardType="decimal-pad"
         placeholder="0"
         placeholderTextColor={t.faint}

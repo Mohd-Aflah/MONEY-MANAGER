@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
   LayoutDashboard, ArrowLeftRight, Wallet, ChartPie, Receipt, Target, Users, ChartColumn, Settings, Bell, Eye, EyeOff,
-  Plus, Menu, X, ChevronsUpDown, Check, type LucideIcon,
+  Plus, Menu, X, ChevronsUpDown, Check, Repeat, type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePrivacy } from "@/lib/PrivacyContext";
@@ -19,6 +19,7 @@ export const NAV: NavItem[] = [
   { href: "/accounts", label: "Accounts", icon: Wallet },
   { href: "/budgets", label: "Budgets", icon: ChartPie },
   { href: "/bills", label: "Bills", icon: Receipt },
+  { href: "/recurring", label: "Repeating", icon: Repeat },
   { href: "/goals", label: "Savings goals", icon: Target },
   { href: "/split", label: "Split expenses", icon: Users },
   { href: "/reports", label: "Reports", icon: ChartColumn },

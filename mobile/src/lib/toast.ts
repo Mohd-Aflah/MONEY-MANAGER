@@ -11,7 +11,7 @@ const emit = () => listeners.forEach((l) => l());
 export function showToast(message: string, action?: ToastAction) {
   current = { id: Date.now(), message, action };
   clearTimeout(timer);
-  timer = setTimeout(hideToast, action ? 5000 : 2500);
+  timer = setTimeout(hideToast, action ? 5000 : Math.max(2500, message.length * 70));
   emit();
 }
 

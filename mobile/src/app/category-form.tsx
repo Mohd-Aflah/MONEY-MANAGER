@@ -3,6 +3,7 @@ import { Pressable, View } from "react-native";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import type { CategoryType } from "@shared/types";
+import { removeCategory } from "@shared/finance";
 import { PALETTE, uid } from "@shared/format";
 import { commit, useData } from "@/lib/store";
 import { useTheme } from "@/lib/theme";
@@ -37,12 +38,7 @@ export default function CategoryForm() {
     const used = d.transactions.filter((x) => x.categoryId === cat.id).length;
     const ok = await confirmAction({ title: `Delete “${cat.name}”?`, message: used ? `${used} transaction${used > 1 ? "s" : ""} will become uncategorized, and any budget for it is removed.` : undefined, confirmLabel: "Delete", destructive: true });
     if (!ok) return;
-    commit((dd) => {
-      dd.categories = dd.categories.filter((c) => c.id !== cat.id);
-      for (const x of dd.transactions) if (x.categoryId === cat.id) x.categoryId = undefined;
-      for (const b of dd.bills) if (b.categoryId === cat.id) b.categoryId = undefined;
-      dd.budgets = dd.budgets.filter((b) => b.categoryId !== cat.id);
-    });
+    commit((dd) => removeCategory(dd, cat.id));
     router.back();
   };
 

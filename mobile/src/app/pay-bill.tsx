@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Stack, router, useLocalSearchParams } from "expo-router";
-import { advanceByFrequency, formatDate, parseAmount, round2, todayISO } from "@shared/format";
+import { nextBillDate } from "@shared/finance";
+import { formatDate, parseAmount, round2, todayISO } from "@shared/format";
 import { payBill, useData } from "@/lib/store";
 import { useTheme } from "@/lib/theme";
 import { ACCOUNT_ICON } from "@/lib/icons";
@@ -44,7 +45,7 @@ export default function PayBill() {
         </Field>
         <Button title="Mark as paid" icon="checkmark" onPress={save} />
         <Txt variant="small" muted style={{ textAlign: "center" }}>
-          {bill.frequency === "once" ? "This one-time bill will be closed." : `Next due date moves to ${formatDate(advanceByFrequency(bill.dueDate, bill.frequency))}.`}
+          {bill.frequency === "once" ? "This one-time bill will be closed." : `Next due date moves to ${formatDate(nextBillDate(bill))}.`}
         </Txt>
       </Screen>
     </>

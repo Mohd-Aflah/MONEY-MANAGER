@@ -1,4 +1,5 @@
 import type { Data, Transaction } from "./types";
+import { normalize } from "./data";
 
 const csvCell = (v: unknown) => {
   const s = String(v ?? "");
@@ -25,5 +26,5 @@ export function parseBackup(text: string): Data {
   if (!data || typeof data !== "object" || !Array.isArray(data.transactions) || !Array.isArray(data.accounts)) {
     throw new Error("This file isn't a Money Manager backup.");
   }
-  return data as Data;
+  return normalize(data);
 }

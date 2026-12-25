@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import type { Transaction, TxType } from "@shared/types";
+import type { Recurring, Transaction, TxType } from "@shared/types";
+import { applyDueRecurring, recurringFrom } from "@shared/finance";
 import { commit, commitWithUndo, useData } from "@/lib/store";
-import { todayISO, uid, parseAmount, round2 } from "@shared/format";
+import { todayISO, uid, parseAmount, round2, FREQUENCY_LABEL, REPEATS } from "@shared/format";
 import { Modal, Button, Field, Input, Select, AmountInput, Segmented, IconBadge } from "./ui";
 import { cn } from "@/lib/utils";
 
@@ -44,6 +45,7 @@ function TransactionForm({ init, onClose }: { init: Init; onClose: () => void })
   const [categoryId, setCategoryId] = useState(editing?.categoryId ?? init.categoryId ?? "");
   const [date, setDate] = useState(editing?.date ?? init.date ?? todayISO());
   const [note, setNote] = useState(editing?.note ?? init.note ?? "");
+  const [repeat, setRepeat] = useState<Recurring["frequency"] | "">("");
   const [error, setError] = useState<string | null>(null);
 
   const cats = useMemo(() => d.categories.filter((c) => c.type === (type === "income" ? "income" : "expense")), [d.categories, type]);
@@ -72,11 +74,18 @@ function TransactionForm({ init, onClose }: { init: Init; onClose: () => void })
       date,
       createdAt: editing?.createdAt ?? new Date().toISOString(),
       billId: editing?.billId,
+      recurringId: editing?.recurringId,
     };
     commit((dd) => {
       const i = dd.transactions.findIndex((t) => t.id === tx.id);
       if (i >= 0) dd.transactions[i] = tx;
       else dd.transactions.push(tx);
+      if (!editing && repeat) {
+        const rule = recurringFrom(tx, repeat);
+        tx.recurringId = rule.id;
+        dd.recurring.push(rule);
+        applyDueRecurring(dd);
+      }
     });
     toast.success(editing ? "Transaction updated" : type === "transfer" ? "Transfer recorded" : `${type === "income" ? "Income" : "Expense"} added`);
     onClose();
@@ -187,6 +196,14 @@ function TransactionForm({ init, onClose }: { init: Init; onClose: () => void })
         <Field label="Note">
           <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder={type === "transfer" ? "e.g. Card payment" : "What was it for?"} maxLength={120} />
         </Field>
+        {!editing && (
+          <Field label="Repeat" hint={repeat ? "It will be recorded automatically on each date. Manage it under Repeating." : undefined}>
+            <Select value={repeat} onChange={(e) => setRepeat(e.target.value as typeof repeat)}>
+              <option value="">Doesn't repeat</option>
+              {REPEATS.map((f) => <option key={f} value={f}>{FREQUENCY_LABEL[f]}</option>)}
+            </Select>
+          </Field>
+        )}
         <button type="submit" className="hidden" />
       </form>
     </Modal>

@@ -1,5 +1,6 @@
 import type { Data, Profile } from "./types";
 import { uid } from "./format";
+import { applyDueRecurring, hasDueRecurring } from "./finance";
 import { type KeyValueStorage, readJSON, normalize, emptyData, demoData, migrateLegacy } from "./data";
 
 const PROFILES_KEY = "mm_v3_profiles";
@@ -22,9 +23,22 @@ export type StoreOptions = {
  * each platform can wrap it with its own hooks and toasts.
  */
 export function createStore({ storage, onSaveError, migrateLegacyData }: StoreOptions) {
+  let unreadable = false;
   const loadData = (profileId: string): Data => {
-    const raw = readJSON<any>(storage, dataKey(profileId), null);
-    return raw ? normalize(raw) : emptyData();
+    const text = storage.getItem(dataKey(profileId));
+    if (!text) return emptyData();
+    try {
+      return normalize(JSON.parse(text));
+    } catch {
+      // Never let the next save overwrite data we couldn't read: keep a copy that can be rescued.
+      unreadable = true;
+      try {
+        storage.setItem(`${dataKey(profileId)}:unreadable`, text);
+      } catch (e) {
+        onSaveError?.(e);
+      }
+      return emptyData();
+    }
   };
 
   const loadProfiles = (): Profile[] => {
@@ -90,10 +104,38 @@ export function createStore({ storage, onSaveError, migrateLegacyData }: StoreOp
       emit();
       return before;
     },
+    /**
+     * Like commit, but returns an undo function. Undo refuses (returns false) once anything else has
+     * changed or another profile is open, so it can never wipe newer entries or the wrong profile.
+     */
+    commitUndoable(mutator: (draft: Data) => void): () => boolean {
+      const before = api.commit(mutator);
+      const after = data;
+      return () => {
+        if (data !== after) return false;
+        api.replaceData(before);
+        return true;
+      };
+    },
     replaceData(next: Data) {
       data = normalize(next);
       persist();
       emit();
+    },
+    /** A profile's saved data without switching to it. */
+    peek: (profileId: string): Data => (profileId === activeId ? data : loadData(profileId)),
+    /** True once after a profile's saved data turned out to be unreadable. */
+    takeUnreadable(): boolean {
+      const was = unreadable;
+      unreadable = false;
+      return was;
+    },
+    /** Record repeating transactions that have come due. Returns how many were added. */
+    recordDue(): number {
+      if (!hasDueRecurring(data)) return 0;
+      let added = 0;
+      api.commit((d) => void (added = applyDueRecurring(d)));
+      return added;
     },
     /** Re-read the active profile from storage (e.g. another browser tab changed it). */
     reload(key?: string | null) {

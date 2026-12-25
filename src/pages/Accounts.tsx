@@ -3,7 +3,7 @@ import { Link } from "wouter";
 import { Plus, Pencil, ArrowLeftRight, Wallet, CreditCard, Landmark, PiggyBank, Banknote, Smartphone, List, Archive, ArchiveRestore, Trash2 } from "lucide-react";
 import type { Account, AccountKind } from "@shared/types";
 import { useData, commit, commitWithUndo } from "@/lib/store";
-import { accountBalances, netWorth, ACCOUNT_KIND_LABEL } from "@shared/finance";
+import { accountBalances, netWorth, removeAccount, ACCOUNT_KIND_LABEL } from "@shared/finance";
 import { uid, parseAmount, round2, PALETTE } from "@shared/format";
 import { Page, PageHeader, Card, Button, IconButton, Modal, Field, Input, Select, AmountInput, ColorPicker, Money, Progress, EmptyState, Badge, IconBadge, confirmDialog } from "@/components/ui";
 import { openTransactionForm } from "@/components/TransactionForm";
@@ -32,11 +32,7 @@ export default function Accounts() {
       danger: true,
     });
     if (!ok) return;
-    commitWithUndo(`${a.name} deleted`, (dd) => {
-      dd.accounts = dd.accounts.filter((x) => x.id !== a.id);
-      dd.transactions = dd.transactions.filter((t) => t.accountId !== a.id && t.toAccountId !== a.id);
-      for (const b of dd.bills) if (b.accountId === a.id) b.accountId = undefined;
-    });
+    commitWithUndo(`${a.name} deleted`, (dd) => removeAccount(dd, a.id));
   };
 
   const setArchived = (a: Account, v: boolean) => commit((dd) => {

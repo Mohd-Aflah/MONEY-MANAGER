@@ -12,8 +12,8 @@ export async function shareTextFile(filename: string, content: string, mimeType:
 }
 
 /** Let the user pick a text file and return its contents, or null if cancelled. */
-export async function pickTextFile(): Promise<string | null> {
-  const res = await DocumentPicker.getDocumentAsync({ type: ["application/json", "text/plain", "*/*"], copyToCacheDirectory: true });
+export async function pickTextFile(kind: "json" | "csv" = "json"): Promise<string | null> {
+  const res = await DocumentPicker.getDocumentAsync({ type: kind === "csv" ? ["text/*", "application/csv", "application/vnd.ms-excel"] : ["application/json", "text/plain", "*/*"], copyToCacheDirectory: true });
   if (res.canceled || !res.assets?.[0]) return null;
   return new File(res.assets[0].uri).text();
 }

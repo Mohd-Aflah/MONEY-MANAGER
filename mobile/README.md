@@ -53,7 +53,7 @@ npx eas-cli@latest build --profile preview --platform android
 npx eas-cli@latest update --channel preview --environment preview --message "Fix budget rounding"
 ```
 
-An OTA update can only change JavaScript, styles and images. Adding a native module or changing `app.json` plugins needs a new build. Updates download in the background; users get them on the next launch, or immediately if they tap **Restart**.
+An OTA update can only change JavaScript, styles and images. Adding a native module or changing `app.json` plugins needs a new build **and a higher `version` in `app.json`**, so that updates never reach an app missing that native code. Updates download in the background; users get them on the next launch, or immediately if they tap **Restart**.
 
 ## Before publishing to the stores
 
