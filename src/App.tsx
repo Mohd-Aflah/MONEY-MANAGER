@@ -6,8 +6,10 @@ import { initTheme, getStoredTheme, resolveTheme } from "@/lib/theme";
 import Layout from "@/components/Layout";
 import { Seo } from "@/components/Seo";
 import { SplashScreen } from "@/components/SplashScreen";
+import { recordDue } from "@/lib/store";
 import { PrivacyProvider } from "@/lib/PrivacyContext";
 import { TransactionFormHost } from "@/components/TransactionForm";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { ConfirmHost } from "@/components/ui";
 
 const Dashboard = lazy(() => import("@/pages/Dashboard"));
@@ -15,6 +17,7 @@ const Transactions = lazy(() => import("@/pages/Transactions"));
 const Accounts = lazy(() => import("@/pages/Accounts"));
 const Budgets = lazy(() => import("@/pages/Budgets"));
 const Bills = lazy(() => import("@/pages/Bills"));
+const Recurring = lazy(() => import("@/pages/Recurring"));
 const Goals = lazy(() => import("@/pages/Goals"));
 const Split = lazy(() => import("@/pages/Split"));
 const Reports = lazy(() => import("@/pages/Reports"));
@@ -28,6 +31,7 @@ const SEO: Record<string, { title: string; description: string }> = {
   "/accounts": { title: "Accounts | Money Manager", description: "Bank accounts, cash, wallets and credit cards with live balances." },
   "/budgets": { title: "Budgets | Money Manager", description: "Monthly spending limits by category." },
   "/bills": { title: "Bills | Money Manager", description: "Recurring bills, reminders and payment history." },
+  "/recurring": { title: "Repeating | Money Manager", description: "Salary, rent and transfers that record themselves." },
   "/goals": { title: "Savings goals | Money Manager", description: "Save toward goals and track your progress." },
   "/split": { title: "Split expenses | Money Manager", description: "Split bills with friends and groups and settle up." },
   "/reports": { title: "Reports | Money Manager", description: "Cash flow and spending trends." },
@@ -51,6 +55,7 @@ const Spinner = () => (
 );
 
 function AppRouter() {
+  const [location] = useLocation();
   const [showSplash, setShowSplash] = useState(() => !sessionStorage.getItem("mm_splash_shown"));
   if (showSplash) {
     return (
@@ -72,6 +77,7 @@ function AppRouter() {
       </Route>
       <Route>
         <Layout>
+          <ErrorBoundary resetKey={location}>
           <Suspense fallback={<Spinner />}>
             <Switch>
               <Route path="/" component={Dashboard} />
@@ -79,6 +85,7 @@ function AppRouter() {
               <Route path="/accounts" component={Accounts} />
               <Route path="/budgets" component={Budgets} />
               <Route path="/bills" component={Bills} />
+              <Route path="/recurring" component={Recurring} />
               <Route path="/goals" component={Goals} />
               <Route path="/split" nest component={Split} />
               <Route path="/reports" component={Reports} />
@@ -93,6 +100,7 @@ function AppRouter() {
               </Route>
             </Switch>
           </Suspense>
+          </ErrorBoundary>
         </Layout>
       </Route>
     </Switch>
@@ -103,9 +111,15 @@ export default function App() {
   const [toastTheme, setToastTheme] = useState<"light" | "dark">(() => resolveTheme(getStoredTheme()));
   useEffect(() => {
     initTheme();
+    recordDue();
+    const onVisible = () => document.visibilityState === "visible" && recordDue();
+    document.addEventListener("visibilitychange", onVisible);
     const obs = new MutationObserver(() => setToastTheme(document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark"));
     obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-    return () => obs.disconnect();
+    return () => {
+      obs.disconnect();
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, []);
 
   const base = import.meta.env.BASE_URL === "/" ? undefined : import.meta.env.BASE_URL.replace(/\/$/, "");

@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
 import { useSearch } from "wouter";
-import { Plus, Search, Download, ArrowLeftRight, X } from "lucide-react";
+import { Plus, Search, Download, Upload, ArrowLeftRight, X } from "lucide-react";
 import { useData } from "@/lib/store";
 import { todayISO, monthKey, formatDate, round2 } from "@shared/format";
 import { Page, PageHeader, Card, Button, Input, Select, Segmented, MonthSwitcher, EmptyState, Money } from "@/components/ui";
+import { CsvImport, pickCsv } from "@/components/CsvImport";
 import { TransactionRow } from "@/components/TransactionRow";
 import { openTransactionForm } from "@/components/TransactionForm";
 import { downloadFile, transactionsCsv } from "@/lib/export";
@@ -20,6 +21,7 @@ export default function Transactions() {
   const [categoryId, setCategoryId] = useState(params.get("category") ?? "");
   const [q, setQ] = useState("");
   const [limit, setLimit] = useState(60);
+  const [importing, setImporting] = useState<string | null>(null);
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -75,6 +77,7 @@ export default function Transactions() {
         subtitle={`${filtered.length} ${filtered.length === 1 ? "transaction" : "transactions"}${allTime ? " · all time" : ""}`}
         actions={
           <>
+            <Button variant="secondary" icon={Upload} onClick={() => pickCsv(setImporting)}>Import</Button>
             <Button variant="secondary" icon={Download} onClick={() => downloadFile(`transactions-${allTime ? "all" : month}.csv`, transactionsCsv(d, filtered), "text/csv")} disabled={!filtered.length}>
               CSV
             </Button>
@@ -138,6 +141,7 @@ export default function Transactions() {
           </div>
         )}
       </Card>
+      {importing !== null && <CsvImport text={importing} onClose={() => setImporting(null)} />}
     </Page>
   );
 }

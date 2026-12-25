@@ -6,6 +6,7 @@ import type { Category, CategoryType } from "@shared/types";
 import { useStore, commit, replaceData, emptyData, demoData, createProfile, renameProfile, deleteProfile, switchProfile } from "@/lib/store";
 import { applyTheme, getStoredTheme, type Theme } from "@/lib/theme";
 import { usePrivacy } from "@/lib/PrivacyContext";
+import { removeCategory } from "@shared/finance";
 import { CURRENCIES, PALETTE, uid } from "@shared/format";
 import { downloadFile, transactionsCsv, backupJson, parseBackup, pdfReport } from "@/lib/export";
 import { usePwaInstall } from "@/hooks/usePwaInstall";
@@ -39,6 +40,8 @@ const FAQ = [
   ["How are account balances calculated?", "Each account starts from the balance you entered, then every income, expense and transfer you record is applied. Editing an account's balance shifts its starting point without changing your transactions."],
   ["How does splitting work?", "Add friends, optionally put them in groups, then add shared expenses and choose how to split them: equally, by exact amounts, by percentage or by shares. Balances update instantly, and 'Simplified payments' shows the fewest transfers that settle a group."],
   ["Do split expenses affect my account balances?", "No — split expenses only track who owes whom. If you want your own share in your spending reports, add it as a normal expense too."],
+  ["Can transactions repeat by themselves?", "Yes. Choose a repeat when you add a transaction, or use the Repeating page. Each one is recorded on its date, and any missed while the app was closed are filled in the next time you open it."],
+  ["Can I import from my bank?", "Yes. Download a CSV file from your bank, then use Import on the Transactions page. You see a preview first, and anything already recorded is left out."],
   ["What are profiles?", "Separate sets of data — for example Personal and Business — each with its own currency, accounts and settings. Switch between them from the menu."],
   ["What happens when I mark a bill as paid?", "You can record it as an expense on an account; recurring bills then move to their next due date. Undo the last payment from the bill's history."],
 ];
@@ -301,12 +304,7 @@ function CategoryForm({ cat, type, onClose }: { cat: Category | null; type: Cate
     const used = d.transactions.filter((x) => x.categoryId === cat.id).length;
     const ok = await confirmDialog({ title: `Delete “${cat.name}”?`, message: used ? `${used} transaction${used > 1 ? "s" : ""} will become uncategorized, and any budget for it is removed.` : undefined, confirmText: "Delete", danger: true });
     if (!ok) return;
-    commit((dd) => {
-      dd.categories = dd.categories.filter((c) => c.id !== cat.id);
-      for (const x of dd.transactions) if (x.categoryId === cat.id) x.categoryId = undefined;
-      for (const b of dd.bills) if (b.categoryId === cat.id) b.categoryId = undefined;
-      dd.budgets = dd.budgets.filter((b) => b.categoryId !== cat.id);
-    });
+    commit((dd) => removeCategory(dd, cat.id));
     onClose();
   };
   return (

@@ -41,6 +41,28 @@ export interface Transaction {
   date: string;
   createdAt: string;
   billId?: ID;
+  /** Set when a repeating transaction created this. */
+  recurringId?: ID;
+}
+
+/** A transaction that repeats by itself: salary, rent, subscriptions, automatic savings. */
+export interface Recurring {
+  id: ID;
+  type: TxType;
+  amount: number;
+  accountId: ID;
+  toAccountId?: ID;
+  categoryId?: ID;
+  note: string;
+  frequency: Exclude<Frequency, "once">;
+  /** Next date it will be recorded, YYYY-MM-DD. */
+  nextDate: string;
+  /** Intended day of the month, so the 31st survives short months. */
+  anchorDay: number;
+  /** Last date it may be recorded, if any. */
+  endDate?: string;
+  paused?: boolean;
+  createdAt: string;
 }
 
 export interface Budget {
@@ -68,6 +90,8 @@ export interface Bill {
   accountId?: ID;
   /** Next due date, YYYY-MM-DD. */
   dueDate: string;
+  /** Intended day of the month, so the 31st survives short months. */
+  anchorDay?: number;
   frequency: Frequency;
   /** false once a one-time bill is paid. */
   active: boolean;
@@ -151,6 +175,7 @@ export interface Data {
   accounts: Account[];
   categories: Category[];
   transactions: Transaction[];
+  recurring: Recurring[];
   budgets: Budget[];
   bills: Bill[];
   goals: Goal[];

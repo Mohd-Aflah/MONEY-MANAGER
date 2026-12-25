@@ -16,17 +16,28 @@ const store = createStore({
 
 export const getData = store.getData;
 export const commit = (mutator: (draft: Data) => void) => void store.commit(mutator);
-export const replaceData = store.replaceData;
-export const switchProfile = store.switchProfile;
+export const replaceData = (next: Data) => (store.replaceData(next), recordDue());
+export const switchProfile = (id: string) => (store.switchProfile(id), recordDue());
 export const createProfile = store.createProfile;
 export const renameProfile = store.renameProfile;
 export const deleteProfile = store.deleteProfile;
 
 /** Apply a change and show a toast with an Undo button. */
 export function commitWithUndo(message: string, mutator: (draft: Data) => void) {
-  const before = store.commit(mutator);
-  showToast(message, { label: "Undo", onPress: () => store.replaceData(before) });
+  const undo = store.commitUndoable(mutator);
+  showToast(message, { label: "Undo", onPress: () => void (undo() || showToast("Can't undo — something else changed since.")) });
 }
+
+/** Records repeating transactions that came due; runs at start, on returning to the app and after switching profile. */
+export function recordDue() {
+  if (store.takeUnreadable()) showToast("Some saved data couldn't be read. A copy was kept on this device. You can restore your last backup in Settings.");
+  const n = store.recordDue();
+  if (n) showToast(n === 1 ? "1 repeating transaction recorded" : `${n} repeating transactions recorded`);
+}
+
+export const subscribe = store.subscribe;
+export const peekProfile = store.peek;
+export const getProfiles = () => store.getSnapshot().profiles;
 
 export function payBill(billId: string, opts: { accountId?: string; amount: number; date: string }) {
   commitWithUndo("Bill marked as paid", (d) => applyBillPayment(d, billId, opts));

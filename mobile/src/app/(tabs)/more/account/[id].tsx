@@ -1,6 +1,6 @@
 import { View } from "react-native";
 import { Stack, router, useLocalSearchParams } from "expo-router";
-import { ACCOUNT_KIND_LABEL, accountBalances } from "@shared/finance";
+import { ACCOUNT_KIND_LABEL, accountBalances, removeAccount } from "@shared/finance";
 import { commit, commitWithUndo, useData, useMoney } from "@/lib/store";
 import { useTheme } from "@/lib/theme";
 import { ACCOUNT_ICON } from "@/lib/icons";
@@ -31,11 +31,7 @@ export default function AccountDetail() {
     });
     if (!ok) return;
     router.back();
-    commitWithUndo(`${a.name} deleted`, (dd) => {
-      dd.accounts = dd.accounts.filter((x) => x.id !== a.id);
-      dd.transactions = dd.transactions.filter((x) => x.accountId !== a.id && x.toAccountId !== a.id);
-      for (const bill of dd.bills) if (bill.accountId === a.id) bill.accountId = undefined;
-    });
+    commitWithUndo(`${a.name} deleted`, (dd) => removeAccount(dd, a.id));
   };
 
   return (

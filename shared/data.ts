@@ -1,5 +1,5 @@
 import type { Data, Settings, Category } from "./types";
-import { uid, todayISO, addDays, addMonths, PALETTE } from "./format";
+import { uid, todayISO, addDays, addMonths, dayOfMonth, PALETTE } from "./format";
 import { ME } from "./constants";
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -41,6 +41,7 @@ export function emptyData(settings: Partial<Settings> = {}): Data {
     ],
     categories: defaultCategories(),
     transactions: [],
+    recurring: [],
     budgets: [],
     bills: [],
     goals: [],
@@ -118,6 +119,10 @@ export function demoData(settings: Partial<Settings> = {}): Data {
     { id: uid(), name: "Phone plan", amount: 30, categoryId: "cat_utilities", accountId: "acc_visa", dueDate: addDays(today, -1), frequency: "monthly", active: true, history: [], createdAt: now },
     { id: uid(), name: "Spotify", amount: 10.99, categoryId: "cat_subscriptions", accountId: "acc_visa", dueDate: addDays(today, 9), frequency: "monthly", active: true, history: [], createdAt: now },
     { id: uid(), name: "Car insurance", amount: 540, categoryId: "cat_transport", accountId: "acc_checking", dueDate: addDays(today, 40), frequency: "yearly", active: true, history: [], createdAt: now },
+  ];
+  d.recurring = [
+    { id: "rec_salary", type: "income", amount: 4500, accountId: "acc_checking", categoryId: "cat_salary", note: "Monthly salary", frequency: "monthly", nextDate: addMonths(ago(1), 1), anchorDay: dayOfMonth(ago(1)), createdAt: now },
+    { id: "rec_savings", type: "transfer", amount: 500, accountId: "acc_checking", toAccountId: "acc_savings", note: "Monthly savings", frequency: "monthly", nextDate: addMonths(ago(1), 1), anchorDay: dayOfMonth(ago(1)), createdAt: now },
   ];
   d.goals = [
     { id: uid(), name: "Vacation", target: 3000, color: "#a855f7", targetDate: addMonths(today, 6), createdAt: now, entries: [
@@ -258,11 +263,37 @@ export function migrateLegacy(storage: KeyValueStorage, profileId = "default", c
 
 /* ───────────────────────── Persistence ───────────────────────── */
 
+const isObj = (x: unknown): x is Record<string, any> => !!x && typeof x === "object" && !Array.isArray(x);
+const isNum = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
+const isDate = (x: unknown): x is string => typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x);
+const isId = (x: unknown): x is string => typeof x === "string" && x !== "";
+const isName = (x: unknown): x is string => typeof x === "string";
+
+/** What a record needs so that no screen or calculation breaks on it. */
+const VALID: Record<string, (x: Record<string, any>) => boolean> = {
+  accounts: (x) => isName(x.name) && isNum(x.openingBalance) && ["bank", "savings", "cash", "wallet", "card"].includes(x.kind),
+  categories: (x) => isName(x.name) && (x.type === "income" || x.type === "expense"),
+  transactions: (x) => ["income", "expense", "transfer"].includes(x.type) && isNum(x.amount) && isId(x.accountId) && isDate(x.date),
+  recurring: (x) => ["income", "expense", "transfer"].includes(x.type) && isNum(x.amount) && isId(x.accountId) && isDate(x.nextDate) && ["weekly", "monthly", "quarterly", "yearly"].includes(x.frequency),
+  budgets: (x) => isNum(x.amount),
+  bills: (x) => isName(x.name) && isNum(x.amount) && isDate(x.dueDate) && ["once", "weekly", "monthly", "quarterly", "yearly"].includes(x.frequency) && Array.isArray(x.history),
+  goals: (x) => isName(x.name) && isNum(x.target) && Array.isArray(x.entries),
+  people: (x) => isName(x.name),
+  groups: (x) => isName(x.name) && Array.isArray(x.memberIds),
+  splitExpenses: (x) => isNum(x.amount) && isId(x.paidBy) && isObj(x.shares) && isDate(x.date) && ["equal", "exact", "percent", "shares"].includes(x.method),
+  settlements: (x) => isNum(x.amount) && isId(x.from) && isId(x.to) && isDate(x.date),
+};
+
+/** Fill in anything missing (older versions, hand-edited backups) and drop records too broken to use. */
 export function normalize(raw: any): Data {
   const base = emptyData();
-  const d: Data = { ...base, ...raw, version: 3, settings: { ...DEFAULT_SETTINGS, ...(raw?.settings ?? {}) } };
-  for (const k of ["accounts", "categories", "transactions", "budgets", "bills", "goals", "people", "groups", "splitExpenses", "settlements"] as const) {
-    if (!Array.isArray(d[k])) (d as any)[k] = (base as any)[k];
+  const d: any = { ...base, ...(isObj(raw) ? raw : {}), version: 3, settings: { ...DEFAULT_SETTINGS, ...(isObj(raw?.settings) ? raw.settings : {}) } };
+  for (const k of Object.keys(VALID)) {
+    d[k] = Array.isArray(d[k]) ? d[k].filter((x: unknown) => isObj(x) && isId(x.id) && VALID[k](x)) : (base as any)[k];
   }
-  return d;
+  for (const t of [...d.transactions, ...d.recurring]) if (!isName(t.note)) t.note = "";
+  for (const t of d.transactions) if (!isName(t.createdAt)) t.createdAt = "";
+  for (const r of d.recurring) if (!isNum(r.anchorDay)) r.anchorDay = dayOfMonth(r.nextDate);
+  if (!Array.isArray(d.settings.dismissedNotifications)) d.settings.dismissedNotifications = [];
+  return d as Data;
 }

@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { Stack, router, useLocalSearchParams } from "expo-router";
-import type { TxType } from "@shared/types";
-import { parseAmount, round2, todayISO, uid } from "@shared/format";
+import type { Recurring, Transaction, TxType } from "@shared/types";
+import { applyDueRecurring, recurringFrom } from "@shared/finance";
+import { FREQUENCY_LABEL, parseAmount, REPEATS, round2, todayISO, uid } from "@shared/format";
 import { commit, commitWithUndo, useData } from "@/lib/store";
 import { useTheme } from "@/lib/theme";
 import { ACCOUNT_ICON } from "@/lib/icons";
@@ -24,6 +25,7 @@ export default function TransactionForm() {
   const [toAccountId, setToAccountId] = useState<string | undefined>(existing?.toAccountId ?? accounts.find((a) => a.id !== (existing?.accountId ?? accounts[0]?.id))?.id);
   const [date, setDate] = useState(existing?.date ?? todayISO());
   const [note, setNote] = useState(existing?.note ?? "");
+  const [repeat, setRepeat] = useState<Recurring["frequency"] | "never">("never");
   const [error, setError] = useState<string | null>(null);
 
   const cats = d.categories.filter((c) => c.type === (type === "income" ? "income" : "expense"));
@@ -37,7 +39,7 @@ export default function TransactionForm() {
       if (!toAccountId) return fail("Pick the account the money goes to.");
       if (toAccountId === accountId) return fail("Choose two different accounts.");
     }
-    const tx = {
+    const tx: Transaction = {
       id: existing?.id ?? uid(),
       type,
       amount: amt,
@@ -48,11 +50,18 @@ export default function TransactionForm() {
       date,
       createdAt: existing?.createdAt ?? new Date().toISOString(),
       billId: existing?.billId,
+      recurringId: existing?.recurringId,
     };
     commit((dd) => {
       const i = dd.transactions.findIndex((x) => x.id === tx.id);
       if (i >= 0) dd.transactions[i] = tx;
       else dd.transactions.push(tx);
+      if (!existing && repeat !== "never") {
+        const rule = recurringFrom(tx, repeat);
+        tx.recurringId = rule.id;
+        dd.recurring.push(rule);
+        applyDueRecurring(dd);
+      }
     });
     success();
     router.back();
@@ -138,12 +147,19 @@ export default function TransactionForm() {
           <Input value={note} onChangeText={setNote} placeholder={type === "income" ? "e.g. Salary" : type === "transfer" ? "e.g. Card payment" : "e.g. Lunch with team"} maxLength={120} returnKeyType="done" onSubmitEditing={save} />
         </Field>
 
+        {!existing && (
+          <Field label="Repeat" hint={repeat === "never" ? undefined : "Recorded automatically on each date. Manage it under More → Repeating."}>
+            <OptionPicker value={repeat} onChange={setRepeat} options={[{ value: "never", label: "Never" }, ...REPEATS.map((f) => ({ value: f, label: FREQUENCY_LABEL[f] }))]} />
+          </Field>
+        )}
+
         <Button title={existing ? "Save changes" : "Add transaction"} onPress={save} />
         {existing && (
           <Card padded={false}>
             <Button title="Delete transaction" variant="danger" icon="trash-outline" onPress={remove} />
           </Card>
         )}
+        {existing?.recurringId && <Txt variant="caption" muted style={{ textAlign: "center" }}>Part of a repeating transaction. Deleting it here removes only this one.</Txt>}
         {existing?.billId && <Txt variant="caption" muted style={{ textAlign: "center" }}>Recorded from a bill payment.</Txt>}
       </Screen>
     </>

@@ -20,8 +20,10 @@ export function ToastHost() {
         {toast.action && (
           <Pressable
             onPress={() => {
-              toast.action!.onPress();
+              // Hide first: the action may show a toast of its own.
+              const action = toast.action!;
               hideToast();
+              action.onPress();
             }}
             hitSlop={8}
             style={{ paddingHorizontal: 10, paddingVertical: 8 }}

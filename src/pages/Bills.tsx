@@ -3,8 +3,8 @@ import { Plus, Pencil, Receipt, Check, Trash2, History, RotateCcw } from "lucide
 import { toast } from "sonner";
 import type { Bill, Frequency } from "@shared/types";
 import { useData, commit, commitWithUndo, payBill } from "@/lib/store";
-import { billStatus, undoLastBillPayment, type BillStatus } from "@shared/finance";
-import { todayISO, uid, parseAmount, round2, relativeDay, formatDate, FREQUENCY_LABEL, daysUntil, advanceByFrequency } from "@shared/format";
+import { billStatus, nextBillDate, undoLastBillPayment, type BillStatus } from "@shared/finance";
+import { todayISO, uid, parseAmount, round2, relativeDay, formatDate, FREQUENCY_LABEL, daysUntil, dayOfMonth } from "@shared/format";
 import { Page, PageHeader, Card, Button, IconButton, Modal, Field, Input, Select, AmountInput, Money, EmptyState, Badge, IconBadge, Segmented, SectionTitle } from "@/components/ui";
 
 const TONE: Record<BillStatus, "danger" | "warning" | "neutral" | "success"> = { overdue: "danger", "due-soon": "warning", upcoming: "neutral", paid: "success" };
@@ -107,8 +107,8 @@ function PayForm({ bill, onClose }: { bill: Bill; onClose: () => void }) {
   const save = () => {
     const amt = round2(parseAmount(amount));
     if (!(amt > 0)) return setError("Enter the amount paid");
-    payBill(bill.id, { accountId: accountId || undefined, amount: amt, date });
-    toast.success(`${bill.name} marked as paid`, { description: bill.frequency === "once" ? undefined : `Next due ${formatDate(advanceByFrequency(bill.dueDate, bill.frequency))}` });
+    const next = bill.frequency === "once" ? undefined : `Next due ${formatDate(nextBillDate(bill))}`;
+    payBill(`${bill.name} marked as paid`, next, bill.id, { accountId: accountId || undefined, amount: amt, date });
     onClose();
   };
   return (
@@ -173,8 +173,8 @@ function BillForm({ bill, onClose }: { bill: Bill | null; onClose: () => void })
       const fields = { name: name.trim(), amount: amt, dueDate, frequency, categoryId: d.categories.some((c) => c.id === categoryId) ? categoryId : undefined, accountId: accountId || undefined };
       if (bill) {
         const b = dd.bills.find((x) => x.id === bill.id);
-        if (b) Object.assign(b, fields, { active: true });
-      } else dd.bills.push({ id: uid(), ...fields, active: true, history: [], createdAt: new Date().toISOString() });
+        if (b) Object.assign(b, fields, { active: true }, dueDate !== bill.dueDate && { anchorDay: dayOfMonth(dueDate) });
+      } else dd.bills.push({ id: uid(), ...fields, anchorDay: dayOfMonth(dueDate), active: true, history: [], createdAt: new Date().toISOString() });
     });
     onClose();
   };

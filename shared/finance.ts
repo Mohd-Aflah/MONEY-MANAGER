@@ -1,5 +1,5 @@
-import type { Data, Transaction, Bill, Goal, SplitExpense, ID, Account } from "./types";
-import { round2, monthKey, daysUntil, todayISO, shiftMonthKey, advanceByFrequency, uid, formatMoney } from "./format";
+import type { Data, Transaction, Recurring, Bill, Goal, SplitExpense, ID, Account } from "./types";
+import { round2, monthKey, daysUntil, todayISO, shiftMonthKey, advanceByFrequency, dayOfMonth, uid, formatMoney, formatDate, parseDate, addDays } from "./format";
 import { ME } from "./constants";
 
 /* ───────────────────────── Accounts ───────────────────────── */
@@ -134,7 +134,52 @@ export function applyBillPayment(d: Data, billId: ID, opts: { accountId?: ID; am
   }
   b.history.unshift({ id: uid(), date: opts.date, dueDate: b.dueDate, amount: round2(opts.amount), txId });
   if (b.frequency === "once") b.active = false;
-  else b.dueDate = advanceByFrequency(b.dueDate, b.frequency);
+  else {
+    b.anchorDay ??= dayOfMonth(b.dueDate);
+    b.dueDate = advanceByFrequency(b.dueDate, b.frequency, b.anchorDay);
+  }
+}
+
+export interface BillReminder { id: string; billId: ID; at: Date; title: string; body: string }
+
+/**
+ * Phone notifications to schedule for upcoming bills: one `reminderDays` before and one on the due
+ * date, both at 9:00. Amounts are left out because notifications show on the lock screen.
+ */
+export function billReminders(d: Data, now = new Date(), limit = 40): BillReminder[] {
+  const out: BillReminder[] = [];
+  for (const b of d.bills) {
+    if (!b.active) continue;
+    for (const before of new Set([d.settings.reminderDays, 0])) {
+      const at = parseDate(addDays(b.dueDate, -before));
+      at.setHours(9, 0, 0, 0);
+      if (at <= now) continue;
+      out.push({
+        id: `${b.id}:${before}`, billId: b.id, at,
+        title: before === 0 ? `${b.name} is due today` : before === 1 ? `${b.name} is due tomorrow` : `${b.name} is due in ${before} days`,
+        body: before === 0 ? "Tap to mark it as paid." : `Due ${formatDate(b.dueDate)}.`,
+      });
+    }
+  }
+  return out.sort((x, y) => x.at.getTime() - y.at.getTime()).slice(0, limit);
+}
+
+/** Next due date of a bill once the current one is paid. */
+export const nextBillDate = (b: Bill) => advanceByFrequency(b.dueDate, b.frequency, b.anchorDay ?? dayOfMonth(b.dueDate));
+
+/** Deletes an account with everything that only makes sense with it (on a mutable draft). */
+export function removeAccount(d: Data, id: ID) {
+  d.accounts = d.accounts.filter((x) => x.id !== id);
+  d.transactions = d.transactions.filter((t) => t.accountId !== id && t.toAccountId !== id);
+  d.recurring = d.recurring.filter((r) => r.accountId !== id && r.toAccountId !== id);
+  for (const b of d.bills) if (b.accountId === id) b.accountId = undefined;
+}
+
+/** Deletes a category; whatever used it becomes uncategorized and its budgets go (on a mutable draft). */
+export function removeCategory(d: Data, id: ID) {
+  d.categories = d.categories.filter((c) => c.id !== id);
+  for (const x of [...d.transactions, ...d.recurring, ...d.bills]) if (x.categoryId === id) x.categoryId = undefined;
+  d.budgets = d.budgets.filter((b) => b.categoryId !== id);
 }
 
 /** Reverses the most recent payment of a bill (on a mutable draft). */
@@ -146,6 +191,70 @@ export function undoLastBillPayment(d: Data, billId: ID) {
   b.dueDate = last.dueDate;
   b.active = true;
   if (last.txId) d.transactions = d.transactions.filter((t) => t.id !== last.txId);
+}
+
+/* ───────────────────────── Repeating transactions ───────────────────────── */
+
+const isRunning = (r: Recurring, today: string) => !r.paused && r.nextDate <= today && (!r.endDate || r.nextDate <= r.endDate);
+
+export const hasDueRecurring = (d: Data, today = todayISO()) => d.recurring.some((r) => isRunning(r, today));
+
+/** A rule that repeats an entered transaction, starting with its next occurrence. */
+export function recurringFrom(t: Transaction, frequency: Recurring["frequency"]): Recurring {
+  const anchorDay = dayOfMonth(t.date);
+  return {
+    id: uid(), type: t.type, amount: t.amount, accountId: t.accountId, toAccountId: t.toAccountId, categoryId: t.categoryId,
+    note: t.note, frequency, nextDate: advanceByFrequency(t.date, frequency, anchorDay), anchorDay, createdAt: new Date().toISOString(),
+  };
+}
+
+const PER_MONTH = { once: 0, weekly: 52 / 12, monthly: 1, quarterly: 1 / 3, yearly: 1 / 12 };
+
+/** What running repeating transactions add up to in an average month (transfers excluded). */
+export function recurringPerMonth(d: Data) {
+  const sum = (type: "income" | "expense") =>
+    round2(d.recurring.filter((r) => r.type === type && !r.paused && !recurringEnded(r)).reduce((s, r) => s + r.amount * PER_MONTH[r.frequency], 0));
+  return { income: sum("income"), expense: sum("expense") };
+}
+
+/** True once a repeating transaction has passed its end date. */
+export const recurringEnded = (r: Recurring) => !!r.endDate && r.nextDate > r.endDate;
+
+/**
+ * Records every repeating transaction that has come due (on a mutable draft), catching up on dates
+ * missed while the app was closed. Ids are derived from the rule and date, so running it twice, or
+ * in two browser tabs, can't record the same one twice. Returns how many were added.
+ */
+export function applyDueRecurring(d: Data, today = todayISO()): number {
+  const known = new Set(d.transactions.map((t) => t.id));
+  let added = 0;
+  for (const r of d.recurring) {
+    // The cap only guards against a corrupt start date; it is over 7 years of weekly entries.
+    for (let i = 0; i < 400 && isRunning(r, today); i++) {
+      const id = `rec:${r.id}:${r.nextDate}`;
+      if (!known.has(id)) {
+        d.transactions.push({
+          id, type: r.type, amount: r.amount, accountId: r.accountId,
+          toAccountId: r.type === "transfer" ? r.toAccountId : undefined,
+          categoryId: r.type === "transfer" ? undefined : r.categoryId,
+          note: r.note, date: r.nextDate, createdAt: new Date().toISOString(), recurringId: r.id,
+        });
+        known.add(id);
+        added++;
+      }
+      r.nextDate = advanceByFrequency(r.nextDate, r.frequency, r.anchorDay);
+    }
+  }
+  return added;
+}
+
+/** Pauses or resumes a rule (on a mutable draft). Dates that passed while it was paused are skipped, not recorded. */
+export function toggleRecurring(d: Data, id: ID, today = todayISO()) {
+  const r = d.recurring.find((x) => x.id === id);
+  if (!r) return;
+  if (r.paused) for (let i = 0; i < 400 && r.nextDate < today; i++) r.nextDate = advanceByFrequency(r.nextDate, r.frequency, r.anchorDay);
+  r.paused = !r.paused;
+  applyDueRecurring(d, today);
 }
 
 /* ───────────────────────── Goals ───────────────────────── */

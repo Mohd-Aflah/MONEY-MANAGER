@@ -46,7 +46,22 @@ export function addMonths(iso: string, months: number): string {
   return toISODate(target);
 }
 
-export function advanceByFrequency(iso: string, f: Frequency): string {
+/**
+ * Next occurrence after `iso`. `anchorDay` is the intended day of the month, so something due on
+ * the 31st goes Jan 31 → Feb 28 → Mar 31 instead of getting stuck on the 28th.
+ */
+export function advanceByFrequency(iso: string, f: Frequency, anchorDay?: number): string {
+  const next = stepByFrequency(iso, f);
+  if (!anchorDay || f === "weekly" || f === "once") return next;
+  const d = parseDate(next);
+  const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  d.setDate(Math.min(anchorDay, last));
+  return toISODate(d);
+}
+
+export const dayOfMonth = (iso: string) => parseDate(iso).getDate();
+
+function stepByFrequency(iso: string, f: Frequency): string {
   switch (f) {
     case "weekly":
       return addDays(iso, 7);
@@ -92,6 +107,9 @@ export function formatDate(iso: string, opts: Intl.DateTimeFormatOptions = { day
   return new Intl.DateTimeFormat(undefined, opts).format(parseDate(iso));
 }
 
+/** relativeDay for the middle of a sentence: "today", "in 3 days", but still "Jan 24". */
+export const relativeDayInline = (iso: string) => relativeDay(iso).replace(/^(Today|Tomorrow|Yesterday|In)\b/, (w) => w.toLowerCase());
+
 export function relativeDay(iso: string): string {
   const n = daysUntil(iso);
   if (n === 0) return "Today";
@@ -101,6 +119,9 @@ export function relativeDay(iso: string): string {
   if (n > 0 && n < 7) return `In ${n} days`;
   return formatDate(iso, { day: "numeric", month: "short", year: parseDate(iso).getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
 }
+
+/** Currencies without a minor unit. */
+const NO_DECIMALS = new Set(["JPY"]);
 
 const fmtCache = new Map<string, Intl.NumberFormat>();
 function moneyFormatter(currency: string, compact: boolean) {
@@ -112,8 +133,8 @@ function moneyFormatter(currency: string, compact: boolean) {
         style: "currency",
         currency,
         notation: compact ? "compact" : "standard",
-        maximumFractionDigits: compact ? 1 : 2,
-        minimumFractionDigits: compact ? 0 : 2,
+        maximumFractionDigits: compact ? 1 : NO_DECIMALS.has(currency) ? 0 : 2,
+        minimumFractionDigits: compact || NO_DECIMALS.has(currency) ? 0 : 2,
       });
     } catch {
       f = new Intl.NumberFormat(undefined, { style: "currency", currency: "USD" });
@@ -130,10 +151,16 @@ export function formatMoney(amount: number, currency = "USD", opts: { compact?: 
   return s;
 }
 
+/** Reads "1,234.50", "1.234,50" and "12,50" alike: the last separator is the decimal one, unless it only groups thousands. */
 export function parseAmount(v: string | number): number {
   if (typeof v === "number") return v;
-  const n = parseFloat(String(v).replace(/,/g, "").trim());
-  return isFinite(n) ? n : NaN;
+  let s = String(v).replace(/[\s\u00a0']/g, "");
+  const comma = s.lastIndexOf(",");
+  const dot = s.lastIndexOf(".");
+  if (comma > dot && (dot >= 0 || !/^[-+]?\d{1,3}(,\d{3})+$/.test(s))) s = s.replace(/\./g, "").replace(/,(?=.*,)/g, "").replace(",", ".");
+  else s = s.replace(/,/g, "");
+  if (!/^[-+]?(\d+\.?\d*|\.\d+)$/.test(s)) return NaN;
+  return parseFloat(s);
 }
 
 export const FREQUENCY_LABEL: Record<Frequency, string> = {
@@ -143,6 +170,8 @@ export const FREQUENCY_LABEL: Record<Frequency, string> = {
   quarterly: "Quarterly",
   yearly: "Yearly",
 };
+
+export const REPEATS = ["weekly", "monthly", "quarterly", "yearly"] as const;
 
 export const CURRENCIES = [
   { code: "USD", name: "US Dollar" },
