@@ -6,7 +6,7 @@ const SECTIONS: [string, React.ReactNode][] = [
   ["No accounts, no tracking", "You don't sign up, and the app doesn't use advertising trackers or analytics that collect your financial information."],
   ["Friends and split expenses", "Names and optional contact details you enter for friends are saved locally and used only to label shared expenses. Nothing is sent to them."],
   ["App lock and notifications", "If you turn on app lock, your phone checks your fingerprint, face or PIN itself and only tells the app whether it matched. Bill reminders are scheduled on your phone and don't pass through a server."],
-  ["App updates", "The mobile app checks Expo's update service for new versions. That request includes technical details such as the app version and platform, never anything you entered."],
+  ["App updates", "The mobile app checks Expo's update service for new versions. That request includes technical details such as the app version, the platform and a random ID for that installation, never anything you entered."],
   ["Smart features", "Suggested categories, insights, forecasts and Ask your money are worked out on your device. Receipt photos on the website are read in your browser and never uploaded; the reader itself is downloaded from a public file host (jsDelivr) the first time, which sees your IP address like any website does. If you choose to download Chrome's built-in AI model, Chrome gets it from Google and runs it on your computer."],
   ["Files you import", "Bank or CSV files you import are read on your device and aren't uploaded."],
   ["Backups and exports", "When you download a backup, CSV or PDF report, the file is created on your device. Where you keep or share it is up to you — treat it like any other financial document."],
