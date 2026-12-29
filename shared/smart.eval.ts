@@ -1,0 +1,126 @@
+import type { Call } from "./smart/assistant";
+
+/**
+ * Questions with the tool call they should produce, run against the sample data on 2026-12-29.
+ *
+ * UNSEEN_1 and UNSEEN_2 were each written before their first run, to measure wording the rules were
+ * not tuned for. First-run scores: 30/38 and 17/25, so 47/63 (75%). Their misses were fixed after
+ * that, so today's score on them shows that nothing broke, not how new wording will do. To measure
+ * that again, write new questions first and record their first score here.
+ */
+export type Case = [question: string, expected: Call | null];
+
+export const DEV: Case[] = [
+  ["How much did I spend this month?", { tool: "spending", period: "this month" }],
+  ["how much did i spend on groceries last month", { tool: "spending", period: "last month", category: "Groceries" }],
+  ["What did I spend on food?", { tool: "spending", category: "Food & Dining" }],
+  ["spending on netflix this year", { tool: "spending", period: "this year", text: "netflix" }],
+  ["How much on my visa in november", { tool: "spending", period: "in november", account: "Visa Credit Card" }],
+  ["How much did I earn last month?", { tool: "income", period: "last month" }],
+  ["my income this year", { tool: "income", period: "this year" }],
+  ["How much did I save last month?", { tool: "savings", period: "last month" }],
+  ["Where did my money go last month?", { tool: "top_categories", period: "last month" }],
+  ["What did I spend the most on?", { tool: "top_categories" }],
+  ["Biggest expense in the last 3 months", { tool: "largest", period: "last 3 months" }],
+  ["Why did I spend more this month?", { tool: "compare", period: "this month" }],
+  ["Compare my groceries to last month", { tool: "compare", against: "last month", category: "Groceries" }],
+  ["What do I spend on transport on average?", { tool: "average", category: "Transport" }],
+  ["What's my net worth?", { tool: "balance" }],
+  ["How much money do I have?", { tool: "balance" }],
+  ["balance of cash", { tool: "balance", account: "Cash" }],
+  ["How are my budgets?", { tool: "budgets" }],
+  ["Can I still spend on shopping?", { tool: "budgets", category: "Shopping" }],
+  ["Which bills are due?", { tool: "bills" }],
+  ["When is my car insurance due?", { tool: "bills", bill: "Car insurance" }],
+  ["How is my vacation goal going?", { tool: "goals", goal: "Vacation" }],
+  ["Who owes me money?", { tool: "owed" }],
+  ["How much do I owe Jordan?", { tool: "owed", person: "Jordan" }],
+  ["What will I spend by the end of the month?", { tool: "forecast" }],
+  ["Any unusual expenses?", { tool: "unusual" }],
+  ["What's the weather like?", null],
+  ["hello", null],
+];
+
+export const UNSEEN_1: Case[] = [
+  ["total expenses yesterday", { tool: "spending", period: "yesterday" }],
+  ["how much have i spent on uber", { tool: "spending", text: "uber" }],
+  ["what did rent cost me this year", { tool: "spending", period: "this year", category: "Rent & Housing" }],
+  ["money spent on entertainment in the past 30 days", { tool: "spending", period: "past 30 days", category: "Entertainment" }],
+  ["how much did coffee cost me last month", { tool: "spending", period: "last month", text: "coffee" }],
+  ["what have I paid from my cash account this week", { tool: "spending", period: "this week", account: "Cash" }],
+  ["did I spend anything on travel in October?", { tool: "spending", period: "in october", category: "Travel" }],
+  ["how much money came in this month", { tool: "income", period: "this month" }],
+  ["what was my salary in november", { tool: "income", period: "in november" }],
+  ["how much did I make last year", { tool: "income", period: "last year" }],
+  ["did i save anything this month", { tool: "savings", period: "this month" }],
+  ["what's left over after expenses last month", { tool: "savings", period: "last month" }],
+  ["show me a breakdown of october", { tool: "top_categories", period: "of october" }],
+  ["which category costs me the most", { tool: "top_categories" }],
+  ["what's my priciest purchase this year", { tool: "largest", period: "this year" }],
+  ["largest grocery shop", { tool: "largest", category: "Groceries" }],
+  ["am I spending more than last month?", { tool: "compare", against: "last month" }],
+  ["did my utilities go up", { tool: "compare", category: "Utilities" }],
+  ["is my spending higher than in november", { tool: "compare", against: "in november" }],
+  ["how much do groceries cost me per month", { tool: "average", category: "Groceries" }],
+  ["what do I normally spend each month", { tool: "average" }],
+  ["how much is in savings", { tool: "balance", account: "Savings" }],
+  ["what do I have in main checking", { tool: "balance", account: "Main Checking" }],
+  ["how rich am I", { tool: "balance" }],
+  ["am I over budget anywhere", { tool: "budgets" }],
+  ["how much is left for groceries", { tool: "budgets", category: "Groceries" }],
+  ["do I have any overdue payments", { tool: "bills" }],
+  ["when do I have to pay the internet", { tool: "bills", bill: "Internet" }],
+  ["how close am I to the new laptop", { tool: "goals", goal: "New laptop" }],
+  ["how are my savings goals doing", { tool: "goals" }],
+  ["does Sam owe me anything", { tool: "owed", person: "Sam" }],
+  ["am I square with Alex", { tool: "owed", person: "Alex" }],
+  ["will I stay on track this month", { tool: "forecast" }],
+  ["predict my grocery spending", { tool: "forecast", category: "Groceries" }],
+  ["anything weird in my transactions", { tool: "unusual" }],
+  ["should I buy bitcoin", null],
+  ["write me a poem", null],
+  ["who won the football", null],
+];
+
+export const UNSEEN_2: Case[] = [
+  ["how much went on fuel last week", { tool: "spending", period: "last week", text: "fuel" }],
+  ["tell me my spending for september", { tool: "spending", period: "for september" }],
+  ["pharmacy costs this year", { tool: "spending", period: "this year", text: "pharmacy" }],
+  ["how much have I put on my visa this month", { tool: "spending", period: "this month", account: "Visa Credit Card" }],
+  ["subscriptions last month", { tool: "spending", period: "last month", category: "Subscriptions" }],
+  ["what were my earnings in october", { tool: "income", period: "in october" }],
+  ["how much was I paid last month", { tool: "income", period: "last month" }],
+  ["what is my savings rate this year", { tool: "savings", period: "this year" }],
+  ["did I end last month in the green", { tool: "savings", period: "last month" }],
+  ["what am I spending most of my money on", { tool: "top_categories" }],
+  ["rank my categories for november", { tool: "top_categories", period: "for november" }],
+  ["single largest payment last month", { tool: "largest", period: "last month" }],
+  ["why is my shopping so high this month", { tool: "compare", period: "this month", category: "Shopping" }],
+  ["have I spent less than last month", { tool: "compare", against: "last month" }],
+  ["average monthly spend", { tool: "average" }],
+  ["how much is on my credit card", { tool: "balance", account: "Visa Credit Card" }],
+  ["what's in my bank", { tool: "balance" }],
+  ["have I gone over my food limit", { tool: "budgets", category: "Food & Dining" }],
+  ["what do I need to pay soon", { tool: "bills" }],
+  ["when's rent due", { tool: "bills", bill: "Rent" }],
+  ["emergency fund progress", { tool: "goals", goal: "Emergency fund" }],
+  ["what does Alex owe me", { tool: "owed", person: "Alex" }],
+  ["how much will this month cost me in total", { tool: "forecast" }],
+  ["did I pay for anything out of the ordinary", { tool: "unusual" }],
+  ["translate hello to french", null],
+];
+
+/** Notes with the category a person would pick, none of them in the sample data. First run: 16/32 right, 1 wrong, 15 left blank. */
+export const NOTES: [note: string, category: string][] = [
+  ["Lunch with Priya", "cat_food"], ["Starbucks", "cat_food"], ["Pizza night", "cat_food"], ["KFC", "cat_food"],
+  ["Lulu hypermarket", "cat_groceries"], ["Milk and eggs", "cat_groceries"], ["Tesco weekly shop", "cat_groceries"],
+  ["Careem to airport", "cat_transport"], ["Petrol", "cat_transport"], ["Parking downtown", "cat_transport"], ["Metro card top up", "cat_transport"],
+  ["Amazon order", "cat_shopping"], ["Running shoes", "cat_shopping"], ["IKEA desk", "cat_shopping"],
+  ["DEWA bill", "cat_utilities"], ["Mobile recharge", "cat_utilities"], ["Water", "cat_utilities"],
+  ["Dentist appointment", "cat_health"], ["Gym", "cat_health"], ["Vitamins", "cat_health"],
+  ["Movie tickets", "cat_entertainment"], ["Steam sale", "cat_entertainment"],
+  ["YouTube Premium", "cat_subscriptions"], ["ChatGPT", "cat_subscriptions"],
+  ["Udemy course", "cat_education"], ["School books", "cat_education"],
+  ["Flight to Kochi", "cat_travel"], ["Hotel in Muscat", "cat_travel"], ["Apartment deposit", "cat_rent"],
+  ["Haircut", "cat_other_out"], ["Birthday cake for office", "cat_food"], ["Dog food", "cat_other_out"],
+];

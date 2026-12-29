@@ -19,6 +19,7 @@ export default function More() {
     <>
       <Stack.Screen options={{ title: "More" }} />
       <Screen>
+        <List>{item("Ask your money", "chatbubble-ellipses", t.primary, "/ask")}</List>
         <List>
           {item("Accounts", "wallet", "#6366f1", "/more/accounts", fmt(worth.net, { compact: true }))}
           {item("Budgets", "pie-chart", "#f59e0b", "/more/budgets", over ? `${over} over` : `${d.budgets.length}`)}
@@ -28,7 +29,7 @@ export default function More() {
           {item("Reports", "bar-chart", "#06b6d4", "/more/reports")}
         </List>
         <List>
-          {item("Notifications", "notifications", "#ec4899", "/notifications")}
+          {item("Notifications", "notifications", "#ec4899", "/more/notifications")}
           {item("Categories", "pricetags", "#a855f7", "/more/categories", `${d.categories.length}`)}
           {item("Settings", "settings", t.muted, "/more/settings")}
         </List>

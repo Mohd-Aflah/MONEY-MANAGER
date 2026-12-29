@@ -7,6 +7,7 @@ import { todayISO, monthKey, shiftMonthKey, monthLabel, relativeDay } from "@sha
 import { Page, Card, SectionTitle, Money, Button, Progress, Badge, EmptyState, IconBadge, confirmDialog } from "@/components/ui";
 import { CashFlowChart, DonutChart } from "@/components/charts";
 import { TransactionRow } from "@/components/TransactionRow";
+import { Insights } from "@/components/Insights";
 import { openTransactionForm } from "@/components/TransactionForm";
 
 function greeting() {
@@ -94,6 +95,8 @@ export default function Dashboard() {
         />
         <Stat label="Saved this month" icon={PiggyBank} tone="#06b6d4" value={<Money value={cur.net} colored />} sub={savingsRate == null ? "No income yet" : `${savingsRate.toFixed(0)}% savings rate`} />
       </div>
+
+      <Insights />
 
       <div className="grid lg:grid-cols-3 gap-4 mb-4">
         <Card className="lg:col-span-2">

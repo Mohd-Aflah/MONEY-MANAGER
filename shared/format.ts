@@ -124,7 +124,9 @@ export function relativeDay(iso: string): string {
 const NO_DECIMALS = new Set(["JPY"]);
 
 const fmtCache = new Map<string, Intl.NumberFormat>();
-function moneyFormatter(currency: string, compact: boolean) {
+/** Android's JS engine ignores `notation: "compact"`, which would print $26,973.92 as "$26,973.9". */
+const shortens = (f: Intl.NumberFormat) => (f.format(1234567).match(/[0-9\u0660-\u0669\u06f0-\u06f9\u0966-\u096f]/g) ?? []).length < 6;
+function moneyFormatter(currency: string, compact: boolean): Intl.NumberFormat {
   const key = `${currency}|${compact}`;
   let f = fmtCache.get(key);
   if (!f) {
@@ -136,6 +138,7 @@ function moneyFormatter(currency: string, compact: boolean) {
         maximumFractionDigits: compact ? 1 : NO_DECIMALS.has(currency) ? 0 : 2,
         minimumFractionDigits: compact || NO_DECIMALS.has(currency) ? 0 : 2,
       });
+      if (compact && !shortens(f)) f = moneyFormatter(currency, false);
     } catch {
       f = new Intl.NumberFormat(undefined, { style: "currency", currency: "USD" });
     }

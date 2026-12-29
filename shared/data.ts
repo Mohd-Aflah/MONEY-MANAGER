@@ -77,6 +77,8 @@ export function demoData(settings: Partial<Settings> = {}): Data {
     [9, "expense", 42, "cat_food", "acc_cash", "Dinner out"],
     [10, "expense", 55, "cat_health", "acc_checking", "Pharmacy"],
     [12, "expense", 18.5, "cat_food", "acc_cash", "Coffee & snacks"],
+    // Entered twice on purpose, so the sample shows what Insights picks up.
+    [12, "expense", 18.5, "cat_food", "acc_cash", "Coffee & snacks"],
     [14, "expense", 72.3, "cat_groceries", "acc_checking", "Groceries"],
     [16, "expense", 38, "cat_entertainment", "acc_visa", "Cinema"],
     [20, "expense", 45, "cat_transport", "acc_checking", "Fuel"],

@@ -28,6 +28,7 @@ const FORMS: { name: string; title: string }[] = [
   { name: "recurring-form", title: "Repeating" },
   { name: "import-csv", title: "Import transactions" },
   { name: "category-form", title: "Category" },
+  { name: "ask", title: "Ask your money" },
   { name: "profile-form", title: "New profile" },
 ];
 
@@ -62,7 +63,7 @@ export default function RootLayout() {
       <ThemeProvider value={navTheme}>
         <View style={{ flex: 1, backgroundColor: t.bg }}>
           <View style={{ flex: 1 }} importantForAccessibility={locked ? "no-hide-descendants" : "auto"} accessibilityElementsHidden={locked}>
-          <Stack screenOptions={{ headerTintColor: t.primary, contentStyle: { backgroundColor: t.bg } }}>
+          <Stack screenOptions={{ headerTintColor: t.primary, headerTitleStyle: { color: t.text }, contentStyle: { backgroundColor: t.bg } }}>
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             {FORMS.map((f) => (
               <Stack.Screen key={f.name} name={f.name} options={{ presentation: "modal", title: f.title, headerStyle: { backgroundColor: t.bg }, headerShadowVisible: false }} />

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
   LayoutDashboard, ArrowLeftRight, Wallet, ChartPie, Receipt, Target, Users, ChartColumn, Settings, Bell, Eye, EyeOff,
-  Plus, Menu, X, ChevronsUpDown, Check, Repeat, type LucideIcon,
+  Plus, Menu, X, ChevronsUpDown, Check, Repeat, MessageCircleQuestion, type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePrivacy } from "@/lib/PrivacyContext";
@@ -15,6 +15,7 @@ type NavItem = { href: string; label: string; icon: LucideIcon };
 
 export const NAV: NavItem[] = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/ask", label: "Ask your money", icon: MessageCircleQuestion },
   { href: "/transactions", label: "Transactions", icon: ArrowLeftRight },
   { href: "/accounts", label: "Accounts", icon: Wallet },
   { href: "/budgets", label: "Budgets", icon: ChartPie },

@@ -19,9 +19,27 @@
 - **Repeating:** salary, rent and transfers that record themselves on their date, catching up on any missed while the app was closed.
 - **Notifications:** overdue/upcoming bills, budget warnings, money you owe. The mobile app can also send bill reminders as phone notifications.
 - **App lock (mobile):** open with fingerprint, face or the phone's PIN.
+- **Smart features, all on the device:** see [below](#smart-features).
 - **Profiles:** separate data sets (e.g. personal and business), each with its own currency.
 - **Backup:** JSON backup/restore, CSV export and a PDF report. Data from older versions of the app is migrated automatically.
 - **Polish:** light/dark/auto theme, hide-amounts privacy mode, undo for deletes, mobile bottom navigation, installable PWA.
+
+## Smart features
+
+No server, API key or subscription. The logic is in [`shared/smart/`](shared/smart/) and runs in both apps.
+
+| Feature | How it works |
+| --- | --- |
+| **Ask your money** | A planner turns a question into one call to 14 read-only tools; the app does the maths and shows what it was based on. Follow-ups such as "and last month?" keep the topic. |
+| **Optional language model** (website) | When the rules can't place a question, Chrome's built-in model (Prompt API, desktop Chrome 148+) can pick the tool. It sees category and account names, never amounts, and its reply is limited by a JSON schema and checked. |
+| **Category suggestions** | A naive Bayes classifier that learns from your own entries. It suggests nothing when unsure. |
+| **Quick fill** | "coffee 4.50 yesterday" or "move 500 from checking to savings" fills in the form. |
+| **Receipt scan** (website) | Text is read in the browser with Tesseract; you check the result before saving. |
+| **Insights** | Month-end forecast, budget pace, unusual amounts and double entries, using medians rather than a trained model. |
+
+**Measured, not guessed.** [`shared/smart.eval.ts`](shared/smart.eval.ts) holds the questions and notes used to score this, and CI runs them. On wording it had never seen, the planner got 47 of 63 questions right (75%) on its first run. Those misses were then fixed, so they now guard against regressions.
+
+**Left out on purpose:** RAG (the data is structured, so exact queries beat text search), training a deep model (no user data is collected to train on) and letting a model do arithmetic.
 
 ## Development
 

@@ -7,6 +7,7 @@ import { ME, commit, emptyDataFor, useData, togglePrivacy, usePrivacy, useMoney 
 import { useTheme } from "@/lib/theme";
 import { confirmAction } from "@/lib/confirm";
 import { CashFlowBars } from "@/components/charts";
+import { Insights } from "@/components/insights";
 import { TxRow } from "@/components/tx-row";
 import { Avatar, Badge, Button, Card, HeaderButton, IconBadge, List, ListItem, Money, Progress, Screen, SectionTitle, Txt } from "@/components/ui";
 
@@ -71,7 +72,10 @@ export default function Home() {
             <Stat label="Spent this month" value={fmt(totals.expense)} color={t.danger} />
           </View>
           <Button title="Add transaction" icon="add" onPress={() => router.push("/transaction")} />
+          <Button title="Ask your money" icon="chatbubble-ellipses-outline" variant="secondary" onPress={() => router.push("/ask")} />
         </Card>
+
+        <Insights />
 
         <SectionTitle action="Reports" onAction={() => router.push("/more/reports")}>Cash flow</SectionTitle>
         <Card>

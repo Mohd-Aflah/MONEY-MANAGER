@@ -1,8 +1,10 @@
 import { useState } from "react";
-import { Pressable, View } from "react-native";
+import { Keyboard, Pressable, View } from "react-native";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import type { Recurring, Transaction, TxType } from "@shared/types";
 import { applyDueRecurring, recurringFrom } from "@shared/finance";
+import { suggestCategory } from "@shared/smart/categorize";
+import { parseQuickAdd } from "@shared/smart/quick-add";
 import { FREQUENCY_LABEL, parseAmount, REPEATS, round2, todayISO, uid } from "@shared/format";
 import { commit, commitWithUndo, useData } from "@/lib/store";
 import { useTheme } from "@/lib/theme";
@@ -27,6 +29,30 @@ export default function TransactionForm() {
   const [note, setNote] = useState(existing?.note ?? "");
   const [repeat, setRepeat] = useState<Recurring["frequency"] | "never">("never");
   const [error, setError] = useState<string | null>(null);
+  const [quick, setQuick] = useState("");
+  /** Once a category is picked by hand, the note no longer changes it. */
+  const [picked, setPicked] = useState(!!existing);
+
+  const changeNote = (v: string) => {
+    setNote(v);
+    if (!picked && type !== "transfer") setCategoryId(suggestCategory(d, v, type)?.categoryId);
+  };
+  const fill = () => {
+    if (!quick.trim()) return;
+    const x = parseQuickAdd(d, quick);
+    if (!x) return fail("Include an amount, like “coffee 4.50”.");
+    setType(x.type);
+    setAmount(String(x.amount));
+    if (x.accountId) setAccountId(x.accountId);
+    if (x.toAccountId) setToAccountId(x.toAccountId);
+    setCategoryId(x.categoryId);
+    setPicked(false);
+    setDate(x.date);
+    setNote(x.note);
+    setQuick("");
+    setError(null);
+    Keyboard.dismiss();
+  };
 
   const cats = d.categories.filter((c) => c.type === (type === "income" ? "income" : "expense"));
   const color = type === "income" ? t.success : type === "expense" ? t.danger : t.info;
@@ -97,6 +123,16 @@ export default function TransactionForm() {
         }}
       />
       <Screen>
+        {!existing && (
+          <Field label="Quick fill">
+            <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+              <View style={{ flex: 1 }}>
+                <Input value={quick} onChangeText={setQuick} placeholder="coffee 4.50 yesterday" maxLength={160} returnKeyType="done" onSubmitEditing={fill} />
+              </View>
+              <Button title="Fill" size="sm" variant="secondary" disabled={!quick.trim()} onPress={fill} />
+            </View>
+          </Field>
+        )}
         <Segmented
           value={type}
           onChange={(v) => {
@@ -117,7 +153,7 @@ export default function TransactionForm() {
                 return (
                   <Pressable
                     key={c.id}
-                    onPress={() => setCategoryId(on ? undefined : c.id)}
+                    onPress={() => (setPicked(true), setCategoryId(on ? undefined : c.id))}
                     accessibilityRole="button"
                     accessibilityState={{ selected: on }}
                     style={{ width: "23%", flexGrow: 1, maxWidth: "25%", alignItems: "center", gap: 6, paddingVertical: 10, borderRadius: 14, backgroundColor: on ? c.color + "26" : t.card, borderWidth: 1.5, borderColor: on ? c.color : "transparent" }}
@@ -144,7 +180,7 @@ export default function TransactionForm() {
           <DateField value={date} onChange={setDate} />
         </Field>
         <Field label="Note">
-          <Input value={note} onChangeText={setNote} placeholder={type === "income" ? "e.g. Salary" : type === "transfer" ? "e.g. Card payment" : "e.g. Lunch with team"} maxLength={120} returnKeyType="done" onSubmitEditing={save} />
+          <Input value={note} onChangeText={changeNote} placeholder={type === "income" ? "e.g. Salary" : type === "transfer" ? "e.g. Card payment" : "e.g. Lunch with team"} maxLength={120} returnKeyType="done" onSubmitEditing={save} />
         </Field>
 
         {!existing && (

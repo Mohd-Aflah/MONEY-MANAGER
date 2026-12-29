@@ -19,6 +19,7 @@ const Budgets = lazy(() => import("@/pages/Budgets"));
 const Bills = lazy(() => import("@/pages/Bills"));
 const Recurring = lazy(() => import("@/pages/Recurring"));
 const Goals = lazy(() => import("@/pages/Goals"));
+const Ask = lazy(() => import("@/pages/Ask"));
 const Split = lazy(() => import("@/pages/Split"));
 const Reports = lazy(() => import("@/pages/Reports"));
 const Notifications = lazy(() => import("@/pages/Notifications"));
@@ -34,6 +35,7 @@ const SEO: Record<string, { title: string; description: string }> = {
   "/recurring": { title: "Repeating | Money Manager", description: "Salary, rent and transfers that record themselves." },
   "/goals": { title: "Savings goals | Money Manager", description: "Save toward goals and track your progress." },
   "/split": { title: "Split expenses | Money Manager", description: "Split bills with friends and groups and settle up." },
+  "/ask": { title: "Ask your money | Money Manager", description: "Ask questions about your spending. Answered on your device." },
   "/reports": { title: "Reports | Money Manager", description: "Cash flow and spending trends." },
   "/notifications": { title: "Notifications | Money Manager", description: "Bill reminders and budget alerts." },
   "/settings": { title: "Settings | Money Manager", description: "Profiles, currency, theme, categories and backups." },
@@ -88,6 +90,7 @@ function AppRouter() {
               <Route path="/recurring" component={Recurring} />
               <Route path="/goals" component={Goals} />
               <Route path="/split" nest component={Split} />
+              <Route path="/ask" component={Ask} />
               <Route path="/reports" component={Reports} />
               <Route path="/notifications" component={Notifications} />
               <Route path="/settings" component={Settings} />

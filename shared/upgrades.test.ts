@@ -108,6 +108,17 @@ describe("amounts", () => {
   it("shows yen without decimals", () => {
     expect(formatMoney(1500, "JPY")).not.toMatch(/[.,]00/);
   });
+
+  it("shows the full amount where the engine can't shorten numbers, as on Android", () => {
+    const Real = Intl.NumberFormat;
+    const spy = vi.spyOn(Intl, "NumberFormat").mockImplementation(function (_l: unknown, o: Intl.NumberFormatOptions = {}) {
+      return new Real("en-US", { ...o, notation: "standard" });
+    } as never);
+    // A currency no other test uses, so the formatter isn't already cached.
+    expect(formatMoney(26973.92, "CAD", { compact: true })).toMatch(/26,973\.92/);
+    spy.mockRestore();
+    expect(formatMoney(26973.92, "AUD", { compact: true })).not.toMatch(/973/);
+  });
 });
 
 describe("month-end bills", () => {

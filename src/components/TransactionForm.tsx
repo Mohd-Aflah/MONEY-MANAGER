@@ -7,6 +7,8 @@ import { commit, commitWithUndo, useData } from "@/lib/store";
 import { todayISO, uid, parseAmount, round2, FREQUENCY_LABEL, REPEATS } from "@shared/format";
 import { Modal, Button, Field, Input, Select, AmountInput, Segmented, IconBadge } from "./ui";
 import { cn } from "@/lib/utils";
+import { suggestCategory } from "@shared/smart/categorize";
+import { QuickFill } from "./QuickFill";
 
 type Init = Partial<Transaction> & { id?: string };
 
@@ -43,6 +45,8 @@ function TransactionForm({ init, onClose }: { init: Init; onClose: () => void })
   const [accountId, setAccountId] = useState(editing?.accountId ?? init.accountId ?? accounts[0]?.id ?? "");
   const [toAccountId, setToAccountId] = useState(editing?.toAccountId ?? init.toAccountId ?? accounts.find((a) => a.id !== (init.accountId ?? accounts[0]?.id))?.id ?? "");
   const [categoryId, setCategoryId] = useState(editing?.categoryId ?? init.categoryId ?? "");
+  /** Once a category is picked by hand, the note no longer changes it. */
+  const [picked, setPicked] = useState(!!(editing ?? init.categoryId));
   const [date, setDate] = useState(editing?.date ?? init.date ?? todayISO());
   const [note, setNote] = useState(editing?.note ?? init.note ?? "");
   const [repeat, setRepeat] = useState<Recurring["frequency"] | "">("");
@@ -53,6 +57,11 @@ function TransactionForm({ init, onClose }: { init: Init; onClose: () => void })
   useEffect(() => {
     if (type !== "transfer" && categoryId && !cats.some((c) => c.id === categoryId)) setCategoryId("");
   }, [type, cats, categoryId]);
+
+  const changeNote = (v: string) => {
+    setNote(v);
+    if (!picked && type !== "transfer") setCategoryId(suggestCategory(d, v, type)?.categoryId ?? "");
+  };
 
   const save = () => {
     const amt = round2(parseAmount(amount));
@@ -119,6 +128,21 @@ function TransactionForm({ init, onClose }: { init: Init; onClose: () => void })
           save();
         }}
       >
+        {!editing && (
+          <QuickFill
+            onFill={(x) => {
+              if (x.type) setType(x.type);
+              if (x.amount) setAmount(String(x.amount));
+              if (x.accountId) setAccountId(x.accountId);
+              if (x.toAccountId) setToAccountId(x.toAccountId);
+              if (x.date) setDate(x.date);
+              if (x.note !== undefined) setNote(x.note);
+              setCategoryId(x.categoryId ?? "");
+              setPicked(false);
+              setError(null);
+            }}
+          />
+        )}
         <Segmented
           className="w-full"
           value={type}
@@ -180,7 +204,7 @@ function TransactionForm({ init, onClose }: { init: Init; onClose: () => void })
                 <button
                   type="button"
                   key={c.id}
-                  onClick={() => setCategoryId(categoryId === c.id ? "" : c.id)}
+                  onClick={() => (setPicked(true), setCategoryId(categoryId === c.id ? "" : c.id))}
                   className={cn(
                     "flex flex-col items-center gap-1 rounded-xl p-2 border transition text-center",
                     categoryId === c.id ? "border-[var(--c-accent)] bg-purple-500/10" : "border-transparent bg-[var(--c-surface-2)]/60 hover:bg-[var(--c-surface-2)]",
@@ -194,7 +218,7 @@ function TransactionForm({ init, onClose }: { init: Init; onClose: () => void })
           </div>
         )}
         <Field label="Note">
-          <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder={type === "transfer" ? "e.g. Card payment" : "What was it for?"} maxLength={120} />
+          <Input value={note} onChange={(e) => changeNote(e.target.value)} placeholder={type === "transfer" ? "e.g. Card payment" : "What was it for?"} maxLength={120} />
         </Field>
         {!editing && (
           <Field label="Repeat" hint={repeat ? "It will be recorded automatically on each date. Manage it under Repeating." : undefined}>
