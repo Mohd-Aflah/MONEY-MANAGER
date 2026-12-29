@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
   LayoutDashboard, ArrowLeftRight, Wallet, ChartPie, Receipt, Target, Users, ChartColumn, Settings, Bell, Eye, EyeOff,
-  Plus, Menu, X, ChevronsUpDown, Check, Repeat, MessageCircleQuestion, type LucideIcon,
+  Plus, Menu, X, ChevronsUpDown, Check, Repeat, MessageCircleQuestion, Smartphone, type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePrivacy } from "@/lib/PrivacyContext";
@@ -132,6 +132,16 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         })}
       </nav>
       <div className="p-3 border-t border-[var(--c-divider)]">
+        <Link
+          href="/settings#install"
+          onClick={() => {
+            onNavigate?.();
+            document.getElementById("install")?.scrollIntoView({ behavior: "smooth" });
+          }}
+          className="flex items-center gap-3 rounded-xl px-3 py-2 mb-1 text-[13px] text-[var(--nav-color)] hover:bg-[var(--nav-hover-bg)] hover:text-[var(--c-text)] transition"
+        >
+          <Smartphone className="h-4 w-4" /> Get the Android app
+        </Link>
         <ProfileSwitcher />
       </div>
     </div>
@@ -164,7 +174,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   const { data } = useStore();
 
   useEffect(() => {
-    mainRef.current?.scrollTo({ top: 0 });
+    // With a #section in the address, the page scrolls to it itself; going to the top here would cancel that.
+    if (!window.location.hash) mainRef.current?.scrollTo({ top: 0 });
     setDrawer(false);
   }, [location]);
 

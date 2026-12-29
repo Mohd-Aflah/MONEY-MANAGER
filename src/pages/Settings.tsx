@@ -10,6 +10,7 @@ import { removeCategory } from "@shared/finance";
 import { CURRENCIES, PALETTE, uid } from "@shared/format";
 import { downloadFile, transactionsCsv, backupJson, parseBackup, pdfReport } from "@/lib/export";
 import { usePwaInstall } from "@/hooks/usePwaInstall";
+import { ANDROID_APK_URL } from "@/lib/links";
 import { Page, PageHeader, Card, Button, IconButton, Modal, Field, Input, Select, Segmented, Toggle, ColorPicker, IconBadge, ICONS, Badge, confirmDialog } from "@/components/ui";
 import { cn } from "@/lib/utils";
 
@@ -211,13 +212,18 @@ export default function Settings() {
         </div>
       </Section>
 
-      {(canInstall || isInstalled) && (
-        <Section id="install" title="Install app">
-          <Row label={isInstalled ? "Installed" : "Install Money Manager"} hint="Works offline and opens like a native app.">
+      <Section id="install" title="Get the app">
+        {(canInstall || isInstalled) && (
+          <Row label={isInstalled ? "Web app installed" : "Install the web app"} hint="Works offline and opens like a native app.">
             {isInstalled ? <Badge tone="success">Installed</Badge> : <Button size="sm" icon={Smartphone} onClick={installApp}>Install</Button>}
           </Row>
-        </Section>
-      )}
+        )}
+        <Row label="Android app" hint="Android 7 or newer. Your phone may ask you to allow installs from your browser. To bring this data over, download a backup here and restore it in the app.">
+          <a href={ANDROID_APK_URL} className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-xl text-[13px] font-semibold whitespace-nowrap text-white bg-[var(--c-accent)] hover:bg-[var(--c-accent-solid)] transition">
+            <Download className="h-4 w-4" /> Download APK
+          </a>
+        </Row>
+      </Section>
 
       <Section id="faq" title="Help & FAQ">
         <div className="divide-y divide-[var(--c-divider)]">
