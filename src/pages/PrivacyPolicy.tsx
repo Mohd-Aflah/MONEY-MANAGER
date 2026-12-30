@@ -31,7 +31,7 @@ export default function PrivacyPolicy() {
           <section>
             <h2 className="text-lg font-semibold mb-1.5">Contact</h2>
             <p className="text-[15px] leading-relaxed text-[var(--c-muted)]">
-              Questions? Reach the developer at <a href="https://aflah.xyz" className="text-[var(--c-accent)] hover:underline">aflah.xyz</a>.
+              Questions? Write to <a href="mailto:support@aflah.xyz" className="text-[var(--c-accent)] hover:underline">support@aflah.xyz</a> or visit <a href="https://aflah.xyz" className="text-[var(--c-accent)] hover:underline">aflah.xyz</a>.
             </p>
           </section>
         </div>

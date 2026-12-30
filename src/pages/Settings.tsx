@@ -242,6 +242,7 @@ export default function Settings() {
       <div className="text-center text-[12px] text-[var(--c-dim)] py-4 space-y-1">
         <Link href="/privacy" className="inline-flex items-center gap-1 hover:text-[var(--c-text)]"><Shield className="h-3.5 w-3.5" /> Privacy policy</Link>
         <p>Money Manager · by <a href="https://aflah.xyz" target="_blank" rel="noreferrer" className="hover:text-[var(--c-text)]">mohd-aflah</a></p>
+        <p>Support: <a href="mailto:support@aflah.xyz" className="underline underline-offset-2 hover:text-[var(--c-text)]">support@aflah.xyz</a></p>
       </div>
 
       {editingCat && <CategoryForm cat={editingCat === "new" ? null : editingCat} type={catType} onClose={() => setEditingCat(null)} />}
