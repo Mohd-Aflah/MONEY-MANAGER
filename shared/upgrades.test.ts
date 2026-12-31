@@ -105,6 +105,16 @@ describe("amounts", () => {
     expect(parseAmount("12abc")).toBeNaN();
     expect(parseAmount("")).toBeNaN();
   });
+  it("reads lakh grouping without decimals too", () => {
+    expect(parseAmount("1,00,000")).toBe(100000);
+    expect(parseAmount("1,23,456")).toBe(123456);
+    expect(parseAmount("10,00,000")).toBe(1000000);
+    expect(parseAmount("12,34,567")).toBe(1234567);
+    expect(parseAmount("-2,50,000")).toBe(-250000);
+    // A comma is still the decimal mark when the groups don't fit.
+    expect(parseAmount("1,23")).toBe(1.23);
+    expect(parseAmount("1,234,56")).toBe(1234.56);
+  });
   it("shows yen without decimals", () => {
     expect(formatMoney(1500, "JPY")).not.toMatch(/[.,]00/);
   });
@@ -228,6 +238,16 @@ describe("CSV import", () => {
     expect(parseCsvAmount("($1,250.00)")).toBe(-1250);
     expect(parseCsvAmount("-€12,50")).toBe(-12.5);
     expect(parseCsvAmount("50.00 DR")).toBe(-50);
+  });
+  it("reads amounts with a currency abbreviation or a Dr./Cr. mark", () => {
+    expect(parseCsvAmount("Rs.500")).toBe(500);
+    expect(parseCsvAmount("Rs. 1,234.00")).toBe(1234);
+    expect(parseCsvAmount("Dhs. 50")).toBe(50);
+    expect(parseCsvAmount("50.00 DR.")).toBe(-50);
+    expect(parseCsvAmount("1,234.00 Cr.")).toBe(1234);
+    expect(parseCsvAmount("₹1,23,456")).toBe(123456);
+    expect(parseCsvAmount("AED 12.50")).toBe(12.5);
+    expect(parseCsvAmount("$.50")).toBe(0.5);
   });
   it("imports a bank file with preamble lines and debit/credit columns", () => {
     const d = base();

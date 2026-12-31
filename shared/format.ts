@@ -154,13 +154,13 @@ export function formatMoney(amount: number, currency = "USD", opts: { compact?: 
   return s;
 }
 
-/** Reads "1,234.50", "1.234,50" and "12,50" alike: the last separator is the decimal one, unless it only groups thousands. */
+/** Reads "1,234.50", "1.234,50" and "12,50" alike: the last separator is the decimal one, unless it only groups thousands ("1,234") or lakhs ("1,23,456"). */
 export function parseAmount(v: string | number): number {
   if (typeof v === "number") return v;
   let s = String(v).replace(/[\s\u00a0']/g, "");
   const comma = s.lastIndexOf(",");
   const dot = s.lastIndexOf(".");
-  if (comma > dot && (dot >= 0 || !/^[-+]?\d{1,3}(,\d{3})+$/.test(s))) s = s.replace(/\./g, "").replace(/,(?=.*,)/g, "").replace(",", ".");
+  if (comma > dot && (dot >= 0 || !/^[-+]?(\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})+,\d{3})$/.test(s))) s = s.replace(/\./g, "").replace(/,(?=.*,)/g, "").replace(",", ".");
   else s = s.replace(/,/g, "");
   if (!/^[-+]?(\d+\.?\d*|\.\d+)$/.test(s)) return NaN;
   return parseFloat(s);

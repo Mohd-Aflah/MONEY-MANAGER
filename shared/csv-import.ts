@@ -57,10 +57,11 @@ export function parseCsvDate(v: string, order: DateOrder): string | null {
   return null;
 }
 
-/** Reads bank-style amounts: currency symbols, "(12.50)" and "12.50-" or "DR" for money out. */
+/** Reads bank-style amounts: currency symbols, "Rs." and other abbreviations, "(12.50)" and "12.50-" or "DR" for money out. */
 export function parseCsvAmount(v: string): number {
   const neg = /^\(.*\)$/.test(v) || /-\s*$/.test(v) || /^\D*-/.test(v) || /\bdr\b\.?$/i.test(v);
-  const n = parseAmount(v.replace(/[^0-9.,]/g, ""));
+  // The dot of "Rs." or "Dr." goes with its letters, so it isn't read as a decimal point.
+  const n = parseAmount(v.replace(/[a-z]+\.?/gi, "").replace(/[^0-9.,]/g, ""));
   return neg ? -n : n;
 }
 
