@@ -47,12 +47,16 @@ export function createStore({ storage, onSaveError, migrateLegacyData }: StoreOp
     // First launch: create profiles, migrating any data from the old app version.
     const old = migrateLegacyData ? readJSON<any[]>(storage, "mm_profiles", []) : [];
     const out: Profile[] = [{ id: "default", name: old.find((x) => x?.id === "default")?.name || "Personal" }];
-    const first = migrateLegacyData ? migrateLegacy(storage, "default") : null;
-    storage.setItem(dataKey("default"), JSON.stringify(first ?? demoData()));
+    // If only the list of profiles was lost, the data saved under it is still there: leave it alone.
+    if (!storage.getItem(dataKey("default"))) {
+      const first = migrateLegacyData ? migrateLegacy(storage, "default") : null;
+      storage.setItem(dataKey("default"), JSON.stringify(first ?? demoData()));
+    }
     for (const op of Array.isArray(old) ? old : []) {
       if (!op?.id || op.id === "default") continue;
-      const migrated = migrateLegacy(storage, String(op.id), op.currency);
       out.push({ id: String(op.id), name: String(op.name || "Profile") });
+      if (storage.getItem(dataKey(String(op.id)))) continue;
+      const migrated = migrateLegacy(storage, String(op.id), op.currency);
       storage.setItem(dataKey(String(op.id)), JSON.stringify(migrated ?? emptyData({ currency: op.currency || "USD" })));
     }
     const oldActive = migrateLegacyData ? storage.getItem("mm_active_profile_id") : null;

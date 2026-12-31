@@ -72,6 +72,35 @@ describe("damaged data", () => {
     expect(s.map.get("mm_v3_data:default:unreadable")).toBe('{"accounts":[{"id"');
     expect([store.takeUnreadable(), store.takeUnreadable()]).toEqual([true, false]);
   });
+  it("keeps saved data when the list of profiles is lost or unreadable", () => {
+    for (const list of [null, "{broken"]) {
+      const s = memoryStorage();
+      const first = createStore({ storage: s });
+      first.replaceData(base());
+      first.commit((d) => void d.transactions.push({ id: "t", type: "expense", amount: 40, accountId: "bank", note: "Mine", date: "2026-12-01", createdAt: "" }));
+      if (list === null) s.removeItem("mm_v3_profiles");
+      else s.setItem("mm_v3_profiles", list);
+      const again = createStore({ storage: s });
+      expect(again.getData().transactions.map((t) => t.note)).toEqual(["Mine"]);
+      expect(accountBalances(again.getData()).bank).toBe(960);
+    }
+  });
+  it("doesn't bring back the old app's data over newer entries when the list of profiles is lost", () => {
+    const s = memoryStorage({
+      mm_profiles: JSON.stringify([{ id: "default", name: "Main Profile" }, { id: "p2", name: "Work", currency: "AED" }]),
+      mm_accounts: JSON.stringify([{ id: "a1", name: "Old", balance: 100 }]),
+      mm_accounts_p2: JSON.stringify([{ id: "a2", name: "Old work", balance: 50 }]),
+    });
+    const first = createStore({ storage: s, migrateLegacyData: true });
+    first.commit((d) => void d.transactions.push({ id: "t1", type: "income", amount: 5, accountId: "a1", note: "", date: "2026-12-01", createdAt: "" }));
+    first.switchProfile("p2");
+    first.commit((d) => void d.transactions.push({ id: "t2", type: "income", amount: 7, accountId: "a2", note: "", date: "2026-12-01", createdAt: "" }));
+    s.removeItem("mm_v3_profiles");
+    const again = createStore({ storage: s, migrateLegacyData: true });
+    expect(again.getSnapshot().profiles.map((p) => p.id)).toEqual(["default", "p2"]);
+    expect(accountBalances(again.peek("default")).a1).toBe(105);
+    expect(accountBalances(again.peek("p2")).a2).toBe(57);
+  });
   it("drops unusable records from a backup and keeps good ones", () => {
     const d = demoData();
     const raw = JSON.parse(backupJson(d, "x"));
