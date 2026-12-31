@@ -1,4 +1,4 @@
-import type { Data, Settings, Category } from "./types";
+import type { Data, Settings, Category, Frequency } from "./types";
 import { uid, todayISO, addDays, addMonths, dayOfMonth, PALETTE } from "./format";
 import { ME } from "./constants";
 
@@ -172,6 +172,9 @@ export function readJSON<T>(storage: KeyValueStorage, key: string, fallback: T):
   }
 }
 
+/** A bill's interval as the old app wrote it: `frequency` in its sample data, `recurringInterval` ("3_months") from its own form. */
+const legacyFrequency = (v: unknown): Frequency | undefined => (v === "3_months" ? "quarterly" : (["weekly", "monthly", "quarterly", "yearly"] as const).find((f) => f === v));
+
 /** Old versions stored each profile's tables under `<key>` (default profile) or `<key>_<profileId>`. */
 export function migrateLegacy(storage: KeyValueStorage, profileId = "default", currency?: string): Data | null {
   const k = (key: string) => (profileId === "default" ? key : `${key}_${profileId}`);
@@ -213,6 +216,10 @@ export function migrateLegacy(storage: KeyValueStorage, profileId = "default", c
   }));
   if (!d.accounts.length) d.accounts = emptyData().accounts;
   const fallbackAcc = d.accounts[0].id;
+  // The old forms saved an entry without its account and kept the link in a list of its own.
+  const txAccounts = readJSON<Record<string, unknown>>(storage, k("mm_transaction_accounts"), {});
+  const known = (id: unknown) => d.accounts.some((a) => a.id === String(id));
+  const accountOf = (t: any) => (known(t.accountId) ? String(t.accountId) : known(txAccounts?.[t.id]) ? String(txAccounts[t.id]) : fallbackAcc);
 
   d.transactions = txs
     .filter((t) => Number(t.amount) > 0)
@@ -220,7 +227,7 @@ export function migrateLegacy(storage: KeyValueStorage, profileId = "default", c
       id: String(t.id ?? uid()),
       type: t.type === "income" ? "income" : "expense",
       amount: Number(t.amount),
-      accountId: d.accounts.some((a) => a.id === String(t.accountId)) ? String(t.accountId) : fallbackAcc,
+      accountId: accountOf(t),
       categoryId: t.categoryId != null ? catMap.get(String(t.categoryId)) : undefined,
       note: String(t.description || t.note || ""),
       date: String(t.date || "").slice(0, 10) || todayISO(),
@@ -244,7 +251,7 @@ export function migrateLegacy(storage: KeyValueStorage, profileId = "default", c
     name: String(b.name || "Bill"),
     amount: Number(b.amount) || 0,
     dueDate: String(b.dueDate || todayISO()).slice(0, 10),
-    frequency: ["weekly", "monthly", "quarterly", "yearly"].includes(b.frequency) ? b.frequency : b.isRecurring ? "monthly" : "once",
+    frequency: legacyFrequency(b.frequency) ?? (b.isRecurring ? legacyFrequency(b.recurringInterval) ?? "monthly" : "once"),
     active: b.status !== "paid" || !!b.isRecurring,
     history: [],
     createdAt: now,
@@ -255,7 +262,7 @@ export function migrateLegacy(storage: KeyValueStorage, profileId = "default", c
     name: String(g.name || "Goal"),
     target: Number(g.targetAmount ?? g.target) || 0,
     color: g.color || PALETTE[i % PALETTE.length],
-    targetDate: g.targetDate ? String(g.targetDate).slice(0, 10) : undefined,
+    targetDate: g.targetDate || g.deadline ? String(g.targetDate || g.deadline).slice(0, 10) : undefined,
     entries: Number(g.currentAmount) > 0 ? [{ id: uid(), date: todayISO(), amount: Number(g.currentAmount), note: "Imported balance" }] : [],
     createdAt: now,
   }));

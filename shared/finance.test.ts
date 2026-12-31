@@ -204,4 +204,25 @@ describe("store", () => {
     expect(b.c1).toBe(-200);
     expect(d.settings.currency).toBe("INR");
   });
+  it("keeps what the old app's own forms saved: an entry's account, a bill's interval, a goal's deadline", () => {
+    const s = memoryStorage({
+      mm_accounts: JSON.stringify([{ id: "a1", name: "Bank", balance: 900 }, { id: "a2", name: "Cash", balance: 40 }]),
+      // The old form saved an entry without its account and kept the link in a list of its own.
+      mm_local_transactions: JSON.stringify([{ id: "t1", type: "expense", amount: 60, description: "Shop", date: "2026-12-01" }]),
+      mm_transaction_accounts: JSON.stringify({ t1: "a2" }),
+      mm_local_bills: JSON.stringify([
+        { id: "b1", name: "Insurance", amount: 300, dueDate: "2027-03-01", status: "pending", isRecurring: true, recurringInterval: "yearly" },
+        { id: "b2", name: "Water", amount: 30, dueDate: "2027-01-05", status: "pending", isRecurring: true, recurringInterval: "3_months" },
+        { id: "b3", name: "Milk", amount: 5, dueDate: "2026-12-12", status: "pending", isRecurring: true, recurringInterval: "weekly" },
+        { id: "b4", name: "Fine", amount: 50, dueDate: "2026-12-20", status: "pending", isRecurring: false },
+      ]),
+      mm_piggy_bank: JSON.stringify([{ id: 5, name: "Trip", targetAmount: 1000, currentAmount: 100, deadline: "2027-06-01" }]),
+    });
+    const d = migrateLegacy(s)!;
+    expect(d.transactions[0].accountId).toBe("a2");
+    expect(accountBalances(d)).toEqual({ a1: 900, a2: 40 });
+    expect(d.accounts.map((a) => a.openingBalance)).toEqual([900, 100]);
+    expect(d.bills.map((b) => b.frequency)).toEqual(["yearly", "quarterly", "weekly", "once"]);
+    expect(d.goals[0].targetDate).toBe("2027-06-01");
+  });
 });
